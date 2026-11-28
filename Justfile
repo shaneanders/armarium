@@ -6,7 +6,7 @@ scratch := justfile_directory() / "target/scratch"
 
 # Where `just install` puts the app (binary in bin/, launcher in share/).
 prefix := env("PREFIX", env("HOME") / ".local")
-desktop := "io.github.rxvt.Armarium.desktop"
+desktop := "io.github.shaneanders.Armarium.desktop"
 
 # Sample books to import for manual testing (kept outside the repo).
 books := env("ARMARIUM_SAMPLE_BOOKS", "")

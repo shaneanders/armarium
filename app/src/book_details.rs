@@ -20,7 +20,7 @@ mod imp {
     use super::*;
 
     #[derive(Default, gtk::CompositeTemplate)]
-    #[template(resource = "/io/github/rxvt/Armarium/ui/book-details.ui")]
+    #[template(resource = "/io/github/shaneanders/Armarium/ui/book-details.ui")]
     pub struct BookDetails {
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,

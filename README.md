@@ -65,7 +65,7 @@ just wt try DIR # any recipe, with its arguments
 just wt test
 ```
 
-Only one development build can be open at a time for now ([#16](https://github.com/rxvt/armarium/issues/16)): launching a second one focuses the window already open.
+Only one development build can be open at a time for now ([#16](https://github.com/shaneanders/armarium/issues/16)): launching a second one focuses the window already open.
 
 To `cd` into a worktree instead, add this to your shell config:
 

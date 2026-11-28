@@ -2,7 +2,7 @@
 
 Armarium is a personal, Linux-native ebook library for DRM-free books, in the spirit of Calibre but deliberately minimal. This document records what v1 is. Vocabulary is defined in [GLOSSARY.md](../GLOSSARY.md); hard-to-reverse decisions live in [docs/adr/](./adr/).
 
-- **App ID**: `io.github.rxvt.Armarium`
+- **App ID**: `io.github.shaneanders.Armarium`
 - **Target**: a single user on Omarchy (Hyprland/Wayland, Arch). Run via `cargo run`; an Arch PKGBUILD may follow. No Flatpak (sandboxing gets in the way of future USB device access).
 
 ## Technology

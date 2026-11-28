@@ -11,9 +11,9 @@ use gtk::{gio, glib};
 pub const DEVEL: bool = cfg!(debug_assertions);
 
 pub const APP_ID: &str = if DEVEL {
-    "io.github.rxvt.Armarium.Devel"
+    "io.github.shaneanders.Armarium.Devel"
 } else {
-    "io.github.rxvt.Armarium"
+    "io.github.shaneanders.Armarium"
 };
 
 /// Debug builds are not single-instance: otherwise a second launch, say from

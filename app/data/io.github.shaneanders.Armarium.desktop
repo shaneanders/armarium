@@ -8,4 +8,4 @@ Terminal=false
 Categories=Office;Viewer;
 Keywords=ebook;book;library;epub;pdf;
 StartupNotify=true
-StartupWMClass=io.github.rxvt.Armarium
+StartupWMClass=io.github.shaneanders.Armarium

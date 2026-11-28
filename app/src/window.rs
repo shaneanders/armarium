@@ -40,7 +40,7 @@ mod imp {
     use super::*;
 
     #[derive(Default, gtk::CompositeTemplate)]
-    #[template(resource = "/io/github/rxvt/Armarium/ui/window.ui")]
+    #[template(resource = "/io/github/shaneanders/Armarium/ui/window.ui")]
     pub struct Window {
         #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,

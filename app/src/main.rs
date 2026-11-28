@@ -24,7 +24,7 @@ fn main() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id(profile::APP_ID)
         .flags(profile::APP_FLAGS)
-        .resource_base_path("/io/github/rxvt/Armarium")
+        .resource_base_path("/io/github/shaneanders/Armarium")
         .build();
     app.connect_startup(setup_actions);
     app.connect_activate(|app| {
@@ -70,8 +70,8 @@ fn setup_actions(app: &adw::Application) {
                 .developer_name("Shane Anderson")
                 .version(env!("CARGO_PKG_VERSION"))
                 .comments("A personal library for DRM-free ebooks")
-                .website("https://github.com/rxvt/armarium")
-                .issue_url("https://github.com/rxvt/armarium/issues")
+                .website("https://github.com/shaneanders/armarium")
+                .issue_url("https://github.com/shaneanders/armarium/issues")
                 .license_type(gtk::License::Gpl30)
                 .build();
             dialog.present(app.active_window().as_ref());

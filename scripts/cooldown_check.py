@@ -24,7 +24,7 @@ CRATES_IO_SOURCES = {
     "sparse+https://index.crates.io/",
 }
 DEFAULT_INDEX_URL = "https://index.crates.io"
-USER_AGENT = "armarium-cooldown-check (https://github.com/rxvt)"
+USER_AGENT = "armarium-cooldown-check (https://github.com/shaneanders)"
 
 # Months are counted as 31 days so the hook is never looser than Cargo.
 UNIT_SECONDS = {
