@@ -17,7 +17,7 @@ mod imp {
     use super::*;
 
     #[derive(Default, gtk::CompositeTemplate)]
-    #[template(resource = "/io/github/rxvt/Armarium/ui/book-tile.ui")]
+    #[template(resource = "/io/github/shaneanders/Armarium/ui/book-tile.ui")]
     pub struct BookTile {
         #[template_child]
         pub cover: TemplateChild<gtk::Overlay>,

@@ -95,7 +95,7 @@ mod imp {
     use super::*;
 
     #[derive(Default, gtk::CompositeTemplate)]
-    #[template(resource = "/io/github/rxvt/Armarium/ui/metadata-dialog.ui")]
+    #[template(resource = "/io/github/shaneanders/Armarium/ui/metadata-dialog.ui")]
     pub struct MetadataDialog {
         #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,

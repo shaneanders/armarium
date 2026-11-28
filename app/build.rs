@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const PREFIX: &str = "/io/github/rxvt/Armarium";
+const PREFIX: &str = "/io/github/shaneanders/Armarium";
 
 fn main() {
     let data = Path::new("data");
