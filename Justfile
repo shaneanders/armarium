@@ -24,6 +24,11 @@ build:
 run *args:
     cargo run -p armarium -- "$@"
 
+# Run a development build of the Qt app (ADR 0010; replaces the GTK app once it reaches parity)
+[positional-arguments]
+run-qt *args:
+    cargo run -p armarium-qt -- "$@"
+
 # Build a release and install it for this user, with an app launcher entry
 install:
     cargo build --release -p armarium

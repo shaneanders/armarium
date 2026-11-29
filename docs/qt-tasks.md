@@ -4,6 +4,8 @@ The work behind [ADR 0010](./adr/0010-qt-quick-on-linux-and-macos.md): replacing
 
 The new frontend is its own crate, `app-qt`, in the workspace next to the GTK `app`. Each slice lands on `main` as its own pull request from a worktree branch. `just install` keeps installing the GTK app until slice 11, which deletes it and switches over. Until then, `just run-qt` runs the Qt app.
 
+Already done: slice 2.
+
 ```
 1 ────────────────► 9
                    ▲
@@ -38,7 +40,7 @@ The new frontend is its own crate, `app-qt`, in the workspace next to the GTK `a
 - A cxx-qt crate built by `cargo` (`cxx-qt-build`), with a QML main window and `just run-qt`.
 - Profile, matching `app/src/profile.rs`: the same app ids, and on Linux exactly the same paths: `~/.config/armarium/settings.ini`, `~/.cache/armarium` and `~/Books`, or the `armarium-devel` versions in debug builds. On macOS: `~/Library/Application Support/Armarium`, `~/Library/Caches/Armarium` (with `-Devel` for debug builds) and `~/Books`.
 - Settings read and written in the GTK app's `settings.ini`, so either app can open the other's.
-- Single instance for installed builds: a second launch raises the open window, with a `QLocalServer` on Linux and LaunchServices on macOS. Debug builds are not unique, and their window title names the checkout.
+- Single instance for installed builds: a second launch raises the open window. A Unix socket does this on both platforms (in `$XDG_RUNTIME_DIR` on Linux, the cache folder on macOS), with no Qt Network dependency. Debug builds are not unique, and their window title names the checkout.
 - Theming: on Omarchy, colours, fonts and icons follow the current theme live, the way Omarchy's own Qt apps do. On macOS, a fixed palette follows the system's light/dark setting.
 
 **Done when** `just run-qt` opens an empty themed window on Linux and on the Mac, switching the Omarchy theme restyles it without a restart, a second installed launch raises the first window, and two debug builds from different worktrees open side by side.
