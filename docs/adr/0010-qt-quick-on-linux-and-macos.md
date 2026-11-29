@@ -1,8 +1,10 @@
 ---
-status: accepted (supersedes ADR 0001)
+status: rejected
 ---
 
 # Qt Quick on Linux and macOS, written in Rust with cxx-qt
+
+Rejected on 2026-11-29, after the Qt app was built: Armarium stays a GTK4 + libadwaita app for Linux only, and [ADR 0001](./0001-gtk4-libadwaita-in-rust.md) stands. The Qt work is in the closed pull requests #36 to #45. Removing `gio` from `core` (#34) was kept. The proposal follows as it was written.
 
 The UI moves from GTK4 + libadwaita to Qt Quick, on both Linux and macOS, with the QObjects and list models behind the QML written in Rust using [cxx-qt](https://github.com/KDAB/cxx-qt). [ADR 0001](./0001-gtk4-libadwaita-in-rust.md) chose GTK so the app would blend in on Omarchy, but Omarchy has since moved to Qt. Its own apps (Hype, Monologue, Omacut, Omawrite) are Qt Quick. In [4.6](https://github.com/omacom/omarchy/releases/tag/v4.6.0-rc1) its own Folio, Omaview and Plain replace Nautilus, imv and mpv, and Qt apps follow the Omarchy theme through qtengine, which libadwaita apps ignore. Armarium also needs to run on macOS, and one Qt frontend serves both platforms. Qt's `GridView` and `TableView` virtualize their delegates, so the cover grid and list keep the property ADR 0001 chose GTK for.
 
