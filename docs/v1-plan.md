@@ -12,7 +12,7 @@ Armarium is a personal, Linux-native ebook library for DRM-free books, in the sp
 - Cargo workspace:
   - **`core`**: Library, database, Import, metadata extraction, Cover extraction, EPUB to AZW3 conversion. No UI. Unit-tested.
   - **`app`**: the Qt Quick UI on top of `core`.
-- Crates: `rusqlite` (hand-written SQL, numbered migrations, no ORM), `zip` + `quick-xml` (EPUB OPF/cover parsing), `poppler-rs` (PDF metadata and page-1 render), `gio` (Trash), `image` (thumbnails).
+- Crates: `rusqlite` (hand-written SQL, numbered migrations, no ORM), `zip` + `quick-xml` (EPUB OPF/cover parsing), `poppler-rs` (PDF metadata and page-1 render), `trash` (Trash), `rustix` (free space on a Device), `image` (thumbnails).
 - Requires Qt 6 (Arch `extra` repo, or Homebrew on macOS) and a Rust toolchain via `rustup` (see [Toolchain](#toolchain)).
 
 ### Dependency policy
@@ -30,6 +30,8 @@ Vetted on crates.io in October 2026: each crate has a long history, tens of thou
 | `image` | image-rs org | |
 | `flate2` | rust-lang | Already pulled in by `zip`; used directly for AZW3 font records, with the same `zlib-rs` backend |
 | `serde`, `serde_json` | serde-rs (dtolnay) | Reading the Apple Books search response |
+| `trash` | ArturKovacs/trash | Moves files to the freedesktop Trash on Linux and the Finder's on macOS; only the `freedesktop` and `jiff` (for `DeletionDate`) features |
+| `rustix` | bytecodealliance | `statvfs` for a Device's free space; only the `fs` feature |
 
 Rules:
 
