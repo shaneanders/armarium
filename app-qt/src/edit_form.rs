@@ -63,7 +63,7 @@ pub fn series_index(text: &str) -> Result<Option<f64>, ()> {
 
 /// The form for several Books.
 pub fn bulk(books: &[&Book]) -> Value {
-    let field = |get: fn(&Metadata) -> Option<String>| match shared(books, |m| get(m)) {
+    let field = |get: fn(&Metadata) -> Option<String>| match shared(books, get) {
         Some(value) => json!({ "mixed": false, "value": value.unwrap_or_default() }),
         None => json!({ "mixed": true, "value": "" }),
     };
