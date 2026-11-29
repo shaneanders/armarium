@@ -12,7 +12,7 @@ Armarium is a personal, Linux-native ebook library for DRM-free books, in the sp
 - Cargo workspace:
   - **`core`**: Library, database, Import, metadata extraction, Cover extraction, EPUB to AZW3 conversion. No GTK widgets. Unit-tested.
   - **`app`**: the GTK UI on top of `core`.
-- Crates: `rusqlite` (hand-written SQL, numbered migrations, no ORM), `zip` + `quick-xml` (EPUB OPF/cover parsing), `poppler-rs` (PDF metadata and page-1 render), `gio` (Trash), `image` (thumbnails).
+- Crates: `rusqlite` (hand-written SQL, numbered migrations, no ORM), `zip` + `quick-xml` (EPUB OPF/cover parsing), `poppler-rs` (PDF metadata and page-1 render), `trash` (Trash), `rustix` (free space on a Device), `image` (thumbnails).
 - Requires `blueprint-compiler` (Arch `extra` repo) and a Rust toolchain via `rustup` (see [Toolchain](#toolchain)).
 
 ### Dependency policy
@@ -31,6 +31,8 @@ Vetted on crates.io in October 2026: each crate has a long history, tens of thou
 | `flate2` | rust-lang | Already pulled in by `zip`; used directly for AZW3 font records, with the same `zlib-rs` backend |
 | `soup3` | gtk-rs project | Bindings to the system libsoup3 for the online Cover search; TLS comes from the system's glib-networking. See [ADR 0009](./adr/0009-online-cover-search-via-libsoup.md) |
 | `serde`, `serde_json` | serde-rs (dtolnay) | Reading the Apple Books search response |
+| `trash` | ArturKovacs/trash | Moves files to the freedesktop Trash on Linux and the Finder's on macOS; only the `freedesktop` and `jiff` (for `DeletionDate`) features |
+| `rustix` | bytecodealliance | `statvfs` for a Device's free space; only the `fs` feature |
 
 Rules:
 
