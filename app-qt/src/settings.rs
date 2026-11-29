@@ -8,8 +8,25 @@
 //! and unknown keys included, is written back as it was.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
+
+use crate::profile::Dirs;
 
 const GROUP: &str = "armarium";
+
+/// The app's one `Settings`. Every part of the window reads and writes
+/// through it, so no part overwrites what another saved.
+pub fn shared() -> MutexGuard<'static, Settings> {
+    static SHARED: OnceLock<Mutex<Settings>> = OnceLock::new();
+    SHARED
+        .get_or_init(|| {
+            Mutex::new(Settings::load(
+                Dirs::from_env().config_dir().join("settings.ini"),
+            ))
+        })
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 pub struct Settings {
     path: PathBuf,
@@ -44,29 +61,24 @@ impl Settings {
         self.set_string("library", &path.to_string_lossy());
     }
 
-    #[allow(dead_code, reason = "the cover grid arrives in a later slice")]
     pub fn cover_width(&self) -> Option<i32> {
         self.value("cover-width")?.trim().parse().ok()
     }
 
-    #[allow(dead_code, reason = "the cover grid arrives in a later slice")]
     pub fn set_cover_width(&mut self, width: i32) {
         self.set("cover-width", &width.to_string());
     }
 
     /// "grid" or "list".
-    #[allow(dead_code, reason = "the views arrive in a later slice")]
     pub fn view(&self) -> Option<String> {
         self.string("view")
     }
 
-    #[allow(dead_code, reason = "the views arrive in a later slice")]
     pub fn set_view(&mut self, view: &str) {
         self.set_string("view", view);
     }
 
     /// The sort key's name and whether it is descending.
-    #[allow(dead_code, reason = "sorting arrives in a later slice")]
     pub fn sort(&self) -> Option<(String, bool)> {
         let key = self.string("sort")?;
         let descending = match self.value("sort-descending")?.trim() {
@@ -77,7 +89,6 @@ impl Settings {
         Some((key, descending))
     }
 
-    #[allow(dead_code, reason = "sorting arrives in a later slice")]
     pub fn set_sort(&mut self, key: &str, descending: bool) {
         self.set_string("sort", key);
         self.set("sort-descending", if descending { "true" } else { "false" });

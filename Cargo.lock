@@ -50,10 +50,13 @@ dependencies = [
 name = "armarium-qt"
 version = "0.1.0"
 dependencies = [
+ "armarium-core",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
+ "image",
+ "serde_json",
 ]
 
 [[package]]

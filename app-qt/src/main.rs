@@ -1,11 +1,15 @@
 //! Armarium's Qt Quick frontend (ADR 0010). The window is QML; the objects
 //! behind it are Rust, through cxx-qt.
 
+mod book_model;
 mod instance;
+mod lines;
 mod profile;
 mod session;
 mod settings;
+mod shelf;
 mod theme;
+mod thumbnails;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 

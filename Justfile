@@ -104,6 +104,13 @@ scratch *args:
         ARMARIUM_SETTINGS={{ quote(scratch / "settings.ini") }} \
         cargo run -p armarium -- "$@"
 
+# Open the Qt app on the existing scratch Library
+[positional-arguments]
+scratch-qt *args:
+    ARMARIUM_LIBRARY={{ quote(scratch / "library") }} XDG_CACHE_HOME={{ quote(scratch / "cache") }} \
+        ARMARIUM_SETTINGS={{ quote(scratch / "settings.ini") }} \
+        cargo run -p armarium-qt -- "$@"
+
 # Open the app on the scratch Library with a scratch Kindle (a plain folder) connected
 [positional-arguments]
 scratch-kindle *args:

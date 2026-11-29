@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Mutex;
 
-use cxx_qt::Threading;
+use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
 use crate::instance;
 use crate::profile::{self, Dirs};
-use crate::settings::Settings;
+use crate::settings::{self, Settings};
 
 /// Set by `main` before QML loads, taken by the window's Session.
 static LISTENER: Mutex<Option<UnixListener>> = Mutex::new(None);
@@ -38,7 +38,14 @@ pub mod qobject {
         /// it has settled, before quitting. Lets the UI be checked without
         /// access to the screen.
         #[qproperty(QString, screenshot, READ, CONSTANT)]
+        /// "grid" or "list", remembered.
+        #[qproperty(QString, view, READ, WRITE = set_view_and_remember, NOTIFY)]
+        /// The grid's Cover width in pixels, remembered.
+        #[qproperty(i32, cover_width, READ, WRITE = set_cover_width_and_remember, NOTIFY)]
         type Session = super::SessionRust;
+
+        fn set_view_and_remember(self: Pin<&mut Session>, view: QString);
+        fn set_cover_width_and_remember(self: Pin<&mut Session>, width: i32);
 
         /// Another launch of the app asked this one to come forward.
         #[qsignal]
@@ -57,19 +64,35 @@ pub struct SessionRust {
     library: QString,
     devel: bool,
     screenshot: QString,
+    view: QString,
+    cover_width: i32,
 }
+
+/// The grid's Cover widths: the default, and the range zooming stays in.
+pub const DEFAULT_COVER_WIDTH: i32 = 160;
+pub const COVER_WIDTHS: std::ops::RangeInclusive<i32> = 96..=320;
 
 impl Default for SessionRust {
     fn default() -> Self {
         let dirs = Dirs::from_env();
-        let settings = Settings::load(dirs.config_dir().join("settings.ini"));
+        let settings = settings::shared();
+        let library = library_root(&dirs, &settings);
+        let view = match settings.view().as_deref() {
+            Some("list") => "list",
+            _ => "grid",
+        };
+        let cover_width = settings.cover_width().map_or(DEFAULT_COVER_WIDTH, |w| {
+            w.clamp(*COVER_WIDTHS.start(), *COVER_WIDTHS.end())
+        });
         SessionRust {
             title: QString::from(profile::window_title()),
-            library: QString::from(library_root(&dirs, &settings).to_string_lossy().as_ref()),
+            library: QString::from(library.to_string_lossy().as_ref()),
             devel: profile::DEVEL,
             screenshot: std::env::var_os("ARMARIUM_SCREENSHOT")
                 .map(|path| QString::from(path.to_string_lossy().as_ref()))
                 .unwrap_or_default(),
+            view: QString::from(view),
+            cover_width,
         }
     }
 }
@@ -85,6 +108,26 @@ pub fn library_root(dirs: &Dirs, settings: &Settings) -> PathBuf {
 }
 
 impl qobject::Session {
+    fn set_view_and_remember(mut self: Pin<&mut Self>, view: QString) {
+        let name = view.to_string();
+        if view == self.view || !matches!(name.as_str(), "grid" | "list") {
+            return;
+        }
+        settings::shared().set_view(&name);
+        self.as_mut().rust_mut().view = view;
+        self.view_changed();
+    }
+
+    fn set_cover_width_and_remember(mut self: Pin<&mut Self>, width: i32) {
+        let width = width.clamp(*COVER_WIDTHS.start(), *COVER_WIDTHS.end());
+        if width == self.cover_width {
+            return;
+        }
+        settings::shared().set_cover_width(width);
+        self.as_mut().rust_mut().cover_width = width;
+        self.cover_width_changed();
+    }
+
     fn listen(self: Pin<&mut Self>) {
         let Some(listener) = LISTENER.lock().unwrap().take() else {
             return;
