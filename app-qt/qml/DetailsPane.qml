@@ -13,6 +13,9 @@ Rectangle {
 
     readonly property var book: books.details ? JSON.parse(books.details) : null
 
+    // The user asked to edit the selected Books' Metadata.
+    signal editRequested
+
     color: Style.sunken
 
     Rectangle {
@@ -22,12 +25,24 @@ Rectangle {
         color: Style.separator
     }
 
-    Label {
+    Column {
         anchors.centerIn: parent
         visible: pane.book === null
-        text: pane.books.selectedCount === 0 ? qsTr("No Book Selected") : qsTr("%n Books Selected", "", pane.books.selectedCount)
-        color: Style.muted
-        font.pixelSize: 16
+        spacing: 16
+
+        Label {
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: pane.books.selectedCount === 0 ? qsTr("No Book Selected") : qsTr("%n Books Selected", "", pane.books.selectedCount)
+            color: Style.muted
+            font.pixelSize: 16
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: pane.books.selectedCount > 1
+            text: qsTr("Edit %n Books…", "", pane.books.selectedCount)
+            onClicked: pane.editRequested()
+        }
     }
 
     component SectionTitle: Label {
@@ -87,6 +102,12 @@ Rectangle {
                 text: pane.book ? pane.book.authors : ""
                 horizontalAlignment: Text.AlignHCenter
                 color: Style.muted
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignHCenter
+                text: qsTr("Edit…")
+                onClicked: pane.editRequested()
             }
 
             ColumnLayout {

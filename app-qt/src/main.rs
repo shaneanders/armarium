@@ -2,6 +2,7 @@
 //! behind it are Rust, through cxx-qt.
 
 mod book_model;
+mod edit_form;
 mod import_report;
 mod instance;
 mod lines;

@@ -89,6 +89,11 @@ impl Shelf {
         self.shown.get(row).map(|&i| &self.entries[i].book)
     }
 
+    /// Every Book in the Library, shown or not.
+    pub fn all(&self) -> impl Iterator<Item = &Book> {
+        self.entries.iter().map(|e| &e.book)
+    }
+
     pub fn row_of(&self, id: BookId) -> Option<usize> {
         self.shown
             .iter()

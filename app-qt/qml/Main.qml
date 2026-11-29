@@ -9,6 +9,18 @@ ApplicationWindow {
 
     property bool detailsHidden: false
 
+    // Opens Edit Metadata for the selection: one Book or several.
+    function editSelected() {
+        const info = books.editForm();
+        if (info === "")
+            return;
+        const edit = JSON.parse(info);
+        if (edit.mode === "single")
+            metadataDialog.edit(edit.id, edit.form);
+        else
+            bulkDialog.edit(edit.ids, edit.form);
+    }
+
     function zoom(steps) {
         session.coverWidth = steps === 0 ? 160 : session.coverWidth + steps * 32;
     }
@@ -66,6 +78,18 @@ ApplicationWindow {
 
     ImportDetails {
         id: importDetails
+    }
+
+    MetadataDialog {
+        id: metadataDialog
+
+        books: books
+    }
+
+    BulkMetadataDialog {
+        id: bulkDialog
+
+        books: books
     }
 
     Toast {
@@ -364,6 +388,7 @@ ApplicationWindow {
                     Layout.fillHeight: true
                     visible: books.total > 0 && !window.detailsHidden
                     books: books
+                    onEditRequested: window.editSelected()
                 }
             }
         }

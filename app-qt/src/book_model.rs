@@ -9,13 +9,16 @@ use std::pin::Pin;
 use std::sync::mpsc;
 
 use armarium_core::library::Library;
-use armarium_core::model::{Book, SortKey};
+use armarium_core::model::{Book, BookId, SortKey};
+use armarium_core::suggest::Suggestions;
+use armarium_core::text;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant,
 };
 
 use crate::book_model::qobject::QList_QUrl;
+use crate::edit_form;
 use crate::import_report;
 use crate::lines;
 use crate::profile::Dirs;
@@ -63,7 +66,44 @@ pub mod qobject {
         #[qproperty(bool, importing, READ, NOTIFY)]
         /// How far the running Import is, from 0 to 1.
         #[qproperty(f64, progress, READ, NOTIFY)]
+        /// Whether Metadata is being saved to several Books.
+        #[qproperty(bool, editing, READ, NOTIFY)]
         type BookModel = super::BookModelRust;
+
+        /// A bulk Metadata edit finished; `error` is "" if it went well.
+        #[qsignal]
+        fn bulk_saved(self: Pin<&mut BookModel>, error: QString);
+
+        /// The Edit Metadata form for the selection as JSON: `{"mode":
+        /// "single", "id", "form"}` for one Book, `{"mode": "bulk", "ids",
+        /// "form"}` for several, or "" for none.
+        #[qinvokable]
+        fn edit_form(self: &BookModel) -> QString;
+
+        /// Saves a filled-in single form; returns what went wrong, or "".
+        #[qinvokable]
+        fn save_book(self: Pin<&mut BookModel>, id: i64, form: &QString) -> QString;
+
+        /// Checks a filled-in bulk form against the one it started as and,
+        /// if it can be saved, saves it on a worker thread and returns "";
+        /// otherwise returns why not. `bulkSaved` says how it went.
+        #[qinvokable]
+        fn save_books(self: Pin<&mut BookModel>, edit: &QString) -> QString;
+
+        /// The Library's Series names that match what has been typed, as a
+        /// JSON array.
+        #[qinvokable]
+        fn series_suggestions(self: &BookModel, typed: &QString) -> QString;
+
+        /// Whether `text` is empty or a number in series ("2", "1.5",
+        /// "1,5").
+        #[qinvokable]
+        fn series_index_valid(self: &BookModel, text: &QString) -> bool;
+
+        /// How an author's name sorts ("Le Guin, Ursula K."), for the sort
+        /// name to follow the name as it is typed.
+        #[qinvokable]
+        fn author_sort_name(self: &BookModel, name: &QString) -> QString;
 
         /// An Import finished: a one-line summary, and the outcome of each
         /// file as JSON (see `import_report`).
@@ -197,6 +237,7 @@ pub struct BookModelRust {
     error: QString,
     importing: bool,
     progress: f64,
+    editing: bool,
     /// The Library's folder, which may not exist until the first Import.
     root: PathBuf,
     shelf: Shelf,
@@ -221,6 +262,7 @@ impl Default for BookModelRust {
             error: QString::default(),
             importing: false,
             progress: 0.0,
+            editing: false,
             root: PathBuf::new(),
             shelf: Shelf::new(sort, descending),
             library: None,
@@ -266,6 +308,10 @@ impl qobject::BookModel {
             self.notice(QString::from("An import is already running"));
             return;
         }
+        if self.editing {
+            self.notice(QString::from("Wait for the Metadata to be saved"));
+            return;
+        }
         self.as_mut().set_importing(true);
         self.as_mut().set_progress_value(0.0);
         let root = self.root.clone();
@@ -292,6 +338,140 @@ impl qobject::BookModel {
                 }
             });
         });
+    }
+
+    fn edit_form(&self) -> QString {
+        let selection = self.shelf.selection();
+        let value = match selection.as_slice() {
+            [] => return QString::default(),
+            [book] => serde_json::json!({
+                "mode": "single",
+                "id": book.id.0,
+                "form": edit_form::single(book),
+            }),
+            books => serde_json::json!({
+                "mode": "bulk",
+                "ids": books.iter().map(|b| b.id.0).collect::<Vec<_>>(),
+                "form": edit_form::bulk(books),
+            }),
+        };
+        QString::from(value.to_string().as_str())
+    }
+
+    fn save_book(mut self: Pin<&mut Self>, id: i64, form: &QString) -> QString {
+        if let Some(reason) = self.busy_reason() {
+            return QString::from(reason);
+        }
+        let result = serde_json::from_str::<serde_json::Value>(&form.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|form| edit_form::metadata(&form))
+            .and_then(|metadata| {
+                let mut rust = self.as_mut().rust_mut();
+                let library = rust.library.as_mut().ok_or("The Library is not open")?;
+                library
+                    .update_metadata(BookId(id), metadata)
+                    .map_err(|e| e.to_string())
+            });
+        self.as_mut().reload();
+        match result {
+            Ok(_) => QString::default(),
+            Err(e) => QString::from(e.as_str()),
+        }
+    }
+
+    fn save_books(mut self: Pin<&mut Self>, edit: &QString) -> QString {
+        if let Some(reason) = self.busy_reason() {
+            return QString::from(reason);
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&edit.to_string()) else {
+            return QString::from("The form could not be read");
+        };
+        let change = edit_form::bulk_edit(&value["initial"], &value["form"]);
+        if let Some(problem) = edit_form::bulk_problem(&change) {
+            return QString::from(problem);
+        }
+        let ids: Vec<BookId> = value["ids"]
+            .as_array()
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(|id| id.as_i64())
+                    .map(BookId)
+                    .collect()
+            })
+            .unwrap_or_default();
+        self.as_mut().set_editing(true);
+        let root = self.root.clone();
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let result = Library::open(&root)
+                .map_err(|e| e.to_string())
+                .and_then(|mut library| {
+                    library
+                        .edit_metadata(&ids, &change)
+                        .map_err(|(updated, e)| {
+                            format!("{e} ({updated} of {} books were changed)", ids.len())
+                        })
+                });
+            let _ = thread.queue(move |mut model| {
+                model.as_mut().set_editing(false);
+                model.as_mut().reload();
+                let error = result.err().unwrap_or_default();
+                model.bulk_saved(QString::from(error.as_str()));
+            });
+        });
+        QString::default()
+    }
+
+    fn series_suggestions(&self, typed: &QString) -> QString {
+        let suggestions = Suggestions::new(
+            self.shelf
+                .all()
+                .filter_map(|b| b.metadata.series.as_deref()),
+        );
+        let matches = suggestions.matching(&typed.to_string());
+        QString::from(serde_json::to_string(&matches).unwrap_or_default().as_str())
+    }
+
+    fn series_index_valid(&self, text: &QString) -> bool {
+        edit_form::series_index(&text.to_string()).is_ok()
+    }
+
+    fn author_sort_name(&self, name: &QString) -> QString {
+        QString::from(text::author_sort_name(name.to_string().trim()).as_str())
+    }
+
+    /// Why the Library can't be changed right now, if it can't.
+    fn busy_reason(&self) -> Option<&'static str> {
+        if self.importing {
+            Some("Wait for the import to finish, then save again")
+        } else if self.editing {
+            Some("Wait for the Metadata to be saved")
+        } else {
+            None
+        }
+    }
+
+    /// Reads every Book from the open Library again, keeping the search,
+    /// sort and selection.
+    fn reload(self: Pin<&mut Self>) {
+        let books = match self.library.as_ref().map(Library::books) {
+            Some(Ok(books)) => books,
+            Some(Err(e)) => {
+                self.notice(QString::from(
+                    format!("Could not read the library: {e}").as_str(),
+                ));
+                return;
+            }
+            None => Vec::new(),
+        };
+        self.reshelve(|shelf| shelf.set_books(books));
+    }
+
+    fn set_editing(mut self: Pin<&mut Self>, editing: bool) {
+        if editing != self.editing {
+            self.as_mut().rust_mut().editing = editing;
+            self.editing_changed();
+        }
     }
 
     fn set_importing(mut self: Pin<&mut Self>, importing: bool) {
