@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::mpsc;
 
+use armarium_core::device::{Device, Stage};
 use armarium_core::library::Library;
 use armarium_core::model::{Book, BookId, FormatKind, SortKey};
 use armarium_core::suggest::Suggestions;
@@ -23,8 +24,10 @@ use crate::edit_form;
 use crate::files;
 use crate::import_report;
 use crate::lines;
+use crate::mounts;
 use crate::profile::Dirs;
 use crate::prompts;
+use crate::send_report;
 use crate::settings;
 use crate::shelf::Shelf;
 use crate::thumbnails;
@@ -76,7 +79,37 @@ pub mod qobject {
         #[qproperty(bool, editing, READ, NOTIFY)]
         /// The Library's folder.
         #[qproperty(QString, location, READ, NOTIFY)]
+        /// The connected Kindle's name, or "" when none is.
+        #[qproperty(QString, device_name, READ, NOTIFY)]
+        /// "1.2 GB free" on the connected Kindle.
+        #[qproperty(QString, device_free, READ, NOTIFY)]
+        /// Whether Books are being Sent to the Kindle.
+        #[qproperty(bool, sending, READ, NOTIFY)]
         type BookModel = super::BookModelRust;
+
+        /// Looks for a Kindle being connected or disconnected; the window
+        /// calls it every couple of seconds.
+        #[qinvokable]
+        fn check_device(self: Pin<&mut BookModel>);
+
+        /// The question to ask before Sending the selection, if any of it
+        /// has both an EPUB and a PDF, as JSON `{"heading", "body"}`, or "".
+        #[qinvokable]
+        fn send_prompt(self: &BookModel) -> QString;
+
+        /// Sends the selection to the Kindle on a worker thread, preferring
+        /// `prefer` ("epub" or "pdf") for Books that have both. `sent` says
+        /// how it went.
+        #[qinvokable]
+        fn send(self: Pin<&mut BookModel>, prefer: &QString);
+
+        /// Ejects the Kindle so it can be unplugged.
+        #[qinvokable]
+        fn eject(self: Pin<&mut BookModel>);
+
+        /// A Send finished: a summary, and each Book's outcome as JSON.
+        #[qsignal]
+        fn sent(self: Pin<&mut BookModel>, summary: QString, details: QString);
 
         /// Opens the Library in the folder at `url` (an empty one if it has
         /// none yet) and remembers it; returns why not, or "".
@@ -289,9 +322,10 @@ enum Role {
     DateAdded,
     Thumbnail,
     Selected,
+    OnDevice,
 }
 
-const ROLES: [(Role, &str); 7] = [
+const ROLES: [(Role, &str); 8] = [
     (Role::Title, "title"),
     (Role::Authors, "authors"),
     (Role::Series, "series"),
@@ -299,7 +333,16 @@ const ROLES: [(Role, &str); 7] = [
     (Role::DateAdded, "dateAdded"),
     (Role::Thumbnail, "thumbnail"),
     (Role::Selected, "selected"),
+    (Role::OnDevice, "onDevice"),
 ];
+
+/// The connected Kindle.
+struct Connected {
+    device: Device,
+    name: String,
+    /// `None` for a folder standing in for one (`ARMARIUM_DEVICE`).
+    mount: Option<mounts::Mount>,
+}
 
 /// Thumbnails being made or made, by Cover path.
 #[derive(Default)]
@@ -324,6 +367,12 @@ pub struct BookModelRust {
     progress: f64,
     editing: bool,
     location: QString,
+    device_name: QString,
+    device_free: QString,
+    sending: bool,
+    device: Option<Connected>,
+    /// The Books with a copy on the connected Kindle.
+    on_device: HashSet<BookId>,
     /// The Library's folder, which may not exist until the first Import.
     root: PathBuf,
     shelf: Shelf,
@@ -352,6 +401,11 @@ impl Default for BookModelRust {
             progress: 0.0,
             editing: false,
             location: QString::default(),
+            device_name: QString::default(),
+            device_free: QString::default(),
+            sending: false,
+            device: None,
+            on_device: HashSet::new(),
             root: PathBuf::new(),
             shelf: Shelf::new(sort, descending),
             library: None,
@@ -402,8 +456,8 @@ impl qobject::BookModel {
             self.notice(QString::from("An import is already running"));
             return;
         }
-        if self.editing {
-            self.notice(QString::from("Wait for the Metadata to be saved"));
+        if let Some(reason) = self.busy_reason() {
+            self.notice(QString::from(reason));
             return;
         }
         self.as_mut().set_importing(true);
@@ -432,6 +486,161 @@ impl qobject::BookModel {
                 }
             });
         });
+    }
+
+    fn check_device(mut self: Pin<&mut Self>) {
+        if let Some(connected) = &self.device {
+            if connected.mount.is_none() || mounts::still_there(connected.device.root()) {
+                return;
+            }
+            self.as_mut().set_device(None);
+        }
+        if let Some(found) = find_device() {
+            self.set_device(Some(found));
+        }
+    }
+
+    fn set_device(mut self: Pin<&mut Self>, connected: Option<Connected>) {
+        if let Some(c) = &connected
+            && let Err(e) = c.device.clean_up()
+        {
+            eprintln!("could not clean up {}: {e}", c.device.root().display());
+        }
+        let name = connected
+            .as_ref()
+            .map(|c| c.name.clone())
+            .unwrap_or_default();
+        self.as_mut().rust_mut().device = connected;
+        if name != self.device_name.to_string() {
+            self.as_mut().rust_mut().device_name = QString::from(name.as_str());
+            self.as_mut().device_name_changed();
+        }
+        self.refresh_device();
+    }
+
+    /// Reads which Books are on the Kindle, and its free space, again.
+    fn refresh_device(mut self: Pin<&mut Self>) {
+        let mut on_device = HashSet::new();
+        let mut free = String::new();
+        let mut problem = None;
+        if let Some(c) = &self.device {
+            match c.device.books() {
+                Ok(books) => on_device.extend(books.into_keys()),
+                Err(e) => problem = Some(format!("Could not read the books on {}: {e}", c.name)),
+            }
+            if let Ok(bytes) = c.device.free_space() {
+                free = format!("{} free", lines::file_size(bytes));
+            }
+        }
+        self.as_mut().rust_mut().on_device = on_device;
+        if free != self.device_free.to_string() {
+            self.as_mut().rust_mut().device_free = QString::from(free.as_str());
+            self.as_mut().device_free_changed();
+        }
+        let last = self.shelf.len() as i32 - 1;
+        self.as_mut().rows_changed(0, last, Role::OnDevice);
+        self.as_mut().update_details();
+        if let Some(problem) = problem {
+            self.notice(QString::from(problem.as_str()));
+        }
+    }
+
+    fn send_prompt(&self) -> QString {
+        let prompt = send_report::prompt(&self.shelf.selection());
+        QString::from(prompt.map(|p| p.to_string()).unwrap_or_default().as_str())
+    }
+
+    fn send(mut self: Pin<&mut Self>, prefer: &QString) {
+        if let Some(reason) = self.busy_reason() {
+            self.notice(QString::from(reason));
+            return;
+        }
+        let Some(device) = self.device.as_ref().map(|c| c.device.clone()) else {
+            return;
+        };
+        let books: Vec<Book> = self.shelf.selection().into_iter().cloned().collect();
+        if books.is_empty() {
+            return;
+        }
+        // The Kindle may have gone without the next check noticing yet.
+        if !mounts::still_there(device.root()) {
+            self.as_mut().set_device(None);
+            self.notice(QString::from("Kindle disconnected"));
+            return;
+        }
+        let prefer = if prefer.to_string() == "pdf" {
+            FormatKind::Pdf
+        } else {
+            FormatKind::Epub
+        };
+        self.as_mut().set_sending(true);
+        self.as_mut().set_progress_value(0.0);
+        let root = self.root.clone();
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let progress_thread = thread.clone();
+            let result = Library::open(&root).and_then(|library| {
+                device.send(&library, &books, prefer, |p| {
+                    // Converting takes the first half of the bar and copying
+                    // the second.
+                    let half = match p.stage {
+                        Stage::Converting => 0.0,
+                        Stage::Copying => 0.5,
+                    };
+                    let fraction = half + p.done as f64 / p.total.max(1) as f64 / 2.0;
+                    let _ = progress_thread.queue(move |model| model.set_progress_value(fraction));
+                })
+            });
+            let _ = thread.queue(move |mut model| {
+                model.as_mut().set_sending(false);
+                model.as_mut().refresh_device();
+                match result {
+                    Ok(report) => model.sent(
+                        QString::from(send_report::summary(&report).as_str()),
+                        QString::from(send_report::details_json(&report, &books).as_str()),
+                    ),
+                    Err(e) => {
+                        model.notice(QString::from(format!("Nothing was sent: {e}").as_str()))
+                    }
+                }
+            });
+        });
+    }
+
+    fn eject(self: Pin<&mut Self>) {
+        if self.sending {
+            return;
+        }
+        let Some(connected) = &self.device else {
+            return;
+        };
+        let name = connected.name.clone();
+        let Some(mount) = connected.mount.clone() else {
+            // A folder standing in for a Kindle just goes away.
+            self.set_device(None);
+            return;
+        };
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let result = mounts::eject(&mount);
+            let _ = thread.queue(move |mut model| {
+                let message = match result {
+                    Ok(()) => {
+                        model.as_mut().set_device(None);
+                        format!("{name} can be unplugged")
+                    }
+                    Err(e) => format!("Could not eject {name}: {e}"),
+                };
+                model.notice(QString::from(message.as_str()));
+            });
+        });
+    }
+
+    fn set_sending(mut self: Pin<&mut Self>, sending: bool) {
+        if sending != self.sending {
+            self.as_mut().rust_mut().sending = sending;
+            self.sending_changed();
+        }
     }
 
     fn switch_library(mut self: Pin<&mut Self>, url: &QUrl) -> QString {
@@ -779,6 +988,8 @@ impl qobject::BookModel {
             Some("Wait for the import to finish, then save again")
         } else if self.editing {
             Some("Wait for the Metadata to be saved")
+        } else if self.sending {
+            Some("Wait for the books to be sent to the Kindle")
         } else {
             None
         }
@@ -916,6 +1127,7 @@ impl qobject::BookModel {
             r if r == Role::Selected as i32 => {
                 QVariant::from(&self.shelf.is_selected(index.row() as usize))
             }
+            r if r == Role::OnDevice as i32 => QVariant::from(&self.on_device.contains(&book.id)),
             _ => QVariant::default(),
         }
     }
@@ -1028,7 +1240,13 @@ impl qobject::BookModel {
         let json = self
             .shelf
             .single()
-            .map(|book| details_json(book, &self.cover_url(book)))
+            .map(|book| {
+                details_json(
+                    book,
+                    &self.cover_url(book),
+                    self.on_device.contains(&book.id),
+                )
+            })
             .unwrap_or_default();
         if json != self.details.to_string() {
             self.as_mut().rust_mut().details = QString::from(json.as_str());
@@ -1071,6 +1289,27 @@ fn trash_result(result: Result<(), String>) -> QString {
     }
 }
 
+/// The Kindle connected right now, if any. Development builds can stand a
+/// plain folder in for one with `ARMARIUM_DEVICE=<folder>`.
+fn find_device() -> Option<Connected> {
+    if crate::profile::DEVEL
+        && let Some(folder) = std::env::var_os("ARMARIUM_DEVICE").map(PathBuf::from)
+    {
+        return Device::at(&folder).map(|device| Connected {
+            device,
+            name: "Kindle".into(),
+            mount: None,
+        });
+    }
+    mounts::removable().into_iter().find_map(|mount| {
+        Some(Connected {
+            device: Device::at(&mount.root)?,
+            name: mount.name(),
+            mount: Some(mount),
+        })
+    })
+}
+
 /// Where chosen Covers wait for Save.
 fn staging_dir() -> PathBuf {
     Dirs::from_env().cache_dir().join("staged")
@@ -1101,7 +1340,7 @@ pub fn file_url(path: &std::path::Path) -> String {
 }
 
 /// What the details sidebar shows for `book`.
-fn details_json(book: &Book, cover: &str) -> String {
+fn details_json(book: &Book, cover: &str, on_device: bool) -> String {
     let m = &book.metadata;
     let formats: Vec<serde_json::Value> = book
         .formats
@@ -1138,6 +1377,7 @@ fn details_json(book: &Book, cover: &str) -> String {
         "rows": rows,
         "dateAdded": book.date_added,
         "description": m.description.clone().unwrap_or_default(),
+        "onDevice": on_device,
     })
     .to_string()
 }

@@ -158,6 +158,7 @@ ListView {
         required property real dateAdded
         required property string thumbnail
         required property bool selected
+        required property bool onDevice
 
         width: list.width
         height: 60
@@ -176,6 +177,7 @@ ListView {
                     width: 32
                     height: 48
                     source: row.thumbnail
+                    onDevice: row.onDevice
                     showText: false
                 }
             }

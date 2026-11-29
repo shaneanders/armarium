@@ -72,6 +72,7 @@ GridView {
         required property string authors
         required property string thumbnail
         required property bool selected
+        required property bool onDevice
 
         width: grid.cellWidth
         height: grid.cellHeight
@@ -95,6 +96,7 @@ GridView {
                 width: grid.coverWidth
                 height: Math.round(grid.coverWidth * 1.5)
                 source: tile.thumbnail
+                onDevice: tile.onDevice
                 title: tile.title
                 authors: tile.authors
             }

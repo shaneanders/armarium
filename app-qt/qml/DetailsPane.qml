@@ -16,6 +16,7 @@ Rectangle {
     // The user asked to edit the selected Books' Metadata.
     signal editRequested
     signal mergeRequested
+    signal sendRequested
     // Open, or move to the Trash, the selected Book's Format `ext`.
     signal openFormat(string ext)
     signal deleteFormat(string ext)
@@ -53,6 +54,14 @@ Rectangle {
             visible: pane.books.selectedCount > 1
             text: qsTr("Merge %n Books…", "", pane.books.selectedCount)
             onClicked: pane.mergeRequested()
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: pane.books.selectedCount > 1 && pane.books.deviceName !== ""
+            enabled: !pane.books.sending
+            text: qsTr("Send to Kindle")
+            onClicked: pane.sendRequested()
         }
     }
 
@@ -115,10 +124,28 @@ Rectangle {
                 color: Style.muted
             }
 
-            Button {
+            Label {
                 Layout.alignment: Qt.AlignHCenter
-                text: qsTr("Edit…")
-                onClicked: pane.editRequested()
+                visible: pane.book !== null && pane.book.onDevice
+                text: qsTr("✓ On Kindle")
+                color: Style.success
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 8
+
+                Button {
+                    text: qsTr("Edit…")
+                    onClicked: pane.editRequested()
+                }
+
+                Button {
+                    visible: pane.books.deviceName !== ""
+                    enabled: !pane.books.sending
+                    text: qsTr("Send to Kindle")
+                    onClicked: pane.sendRequested()
+                }
             }
 
             ColumnLayout {

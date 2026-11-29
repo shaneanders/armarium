@@ -13,6 +13,8 @@ Rectangle {
     property string title
     property string authors
     property bool showText: true
+    // Shows a tick: the Book has a copy on the connected Kindle.
+    property bool onDevice: false
 
     readonly property bool loaded: image.status === Image.Ready
 
@@ -73,5 +75,32 @@ Rectangle {
         smooth: true
         mipmap: true
         fillMode: fills ? Image.PreserveAspectCrop : Image.PreserveAspectFit
+    }
+
+    Rectangle {
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Math.max(2, Math.round(cover.width / 40))
+        visible: cover.onDevice
+        width: Math.max(14, Math.round(cover.width / 7))
+        height: width
+        radius: width / 2
+        color: Style.success
+
+        Label {
+            anchors.centerIn: parent
+            text: "✓"
+            color: Style.background
+            font.pixelSize: Math.round(parent.width * 0.7)
+            font.weight: Font.Bold
+        }
+
+        ToolTip.visible: tickHover.hovered
+        ToolTip.text: qsTr("On Kindle")
+        ToolTip.delay: 600
+
+        HoverHandler {
+            id: tickHover
+        }
     }
 }

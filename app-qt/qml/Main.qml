@@ -62,6 +62,16 @@ ApplicationWindow {
         });
     }
 
+    // Sends the selection to the Kindle, first asking EPUB or PDF if any of
+    // it has both. The choice is not remembered.
+    function sendSelected() {
+        const prompt = books.sendPrompt();
+        if (prompt === "")
+            books.send("epub");
+        else
+            sendChoice.ask(JSON.parse(prompt));
+    }
+
     function mergeSelected() {
         const form = books.mergeForm();
         if (form !== "")
@@ -99,10 +109,16 @@ ApplicationWindow {
 
         Component.onCompleted: load(session.library)
         onImported: (summary, details) => {
+            importDetails.title = qsTr("Import Details");
             importDetails.rows = JSON.parse(details);
             toast.show(summary, importDetails.rows.length > 0 ? qsTr("Details") : "");
         }
         onNotice: text => toast.show(text)
+        onSent: (summary, details) => {
+            importDetails.title = qsTr("Send Details");
+            importDetails.rows = JSON.parse(details);
+            toast.show(summary, qsTr("Details"));
+        }
     }
 
     FileDialog {
@@ -129,6 +145,66 @@ ApplicationWindow {
 
     ConfirmDialog {
         id: confirm
+    }
+
+    // EPUB or PDF, for Books that have both.
+    Dialog {
+        id: sendChoice
+
+        property string body
+
+        function ask(prompt) {
+            title = prompt.heading;
+            body = prompt.body;
+            open();
+        }
+
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 48, 460)
+
+        Label {
+            width: parent.width
+            text: sendChoice.body
+            color: Style.muted
+            wrapMode: Text.Wrap
+        }
+
+        footer: DialogButtonBox {
+            Button {
+                text: qsTr("Cancel")
+                flat: true
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+
+            Button {
+                text: qsTr("PDF")
+                flat: true
+                onClicked: {
+                    sendChoice.close();
+                    books.send("pdf");
+                }
+            }
+
+            Button {
+                text: qsTr("EPUB")
+                flat: true
+                Material.foreground: Style.accent
+                onClicked: {
+                    sendChoice.close();
+                    books.send("epub");
+                }
+            }
+        }
+    }
+
+    // A Kindle is noticed within a couple of seconds of being mounted.
+    Timer {
+        interval: 2000
+        repeat: true
+        running: true
+        triggeredOnStart: true
+        onTriggered: books.checkDevice()
     }
 
     PreferencesDialog {
@@ -199,6 +275,19 @@ ApplicationWindow {
             height: visible ? implicitHeight : 0
             text: qsTr("Merge %n Books…", "", bookMenu.selected)
             onTriggered: window.mergeSelected()
+        }
+
+        MenuSeparator {
+            visible: books.deviceName !== ""
+            height: visible ? implicitHeight : 0
+        }
+
+        MenuItem {
+            visible: books.deviceName !== ""
+            height: visible ? implicitHeight : 0
+            enabled: !books.sending
+            text: bookMenu.selected === 1 ? qsTr("Send to Kindle") : qsTr("Send %n Books to Kindle", "", bookMenu.selected)
+            onTriggered: window.sendSelected()
         }
 
         MenuSeparator {}
@@ -389,6 +478,31 @@ ApplicationWindow {
                         }
                     }
 
+                    // The connected Kindle: its name, free space and Eject.
+                    RowLayout {
+                        Layout.leftMargin: 8
+                        visible: books.deviceName !== ""
+                        spacing: 6
+
+                        Label {
+                            text: books.deviceName
+                            color: Style.foreground
+                        }
+
+                        Label {
+                            text: books.deviceFree
+                            color: Style.muted
+                        }
+
+                        ToolButton {
+                            text: "⏏"
+                            enabled: !books.sending
+                            onClicked: books.eject()
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Eject %1").arg(books.deviceName)
+                        }
+                    }
+
                     Item {
                         Layout.fillWidth: true
                     }
@@ -460,7 +574,7 @@ ApplicationWindow {
 
             ProgressBar {
                 Layout.fillWidth: true
-                visible: books.importing
+                visible: books.importing || books.sending
                 value: books.progress
             }
 
@@ -556,6 +670,7 @@ ApplicationWindow {
                     books: books
                     onEditRequested: window.editSelected()
                     onMergeRequested: window.mergeSelected()
+                    onSendRequested: window.sendSelected()
                     onOpenFormat: ext => window.openFormat(ext)
                     onDeleteFormat: ext => window.confirmDeleteFormat(ext)
                 }

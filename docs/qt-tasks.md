@@ -4,7 +4,7 @@ The work behind [ADR 0010](./adr/0010-qt-quick-on-linux-and-macos.md): replacing
 
 The new frontend is its own crate, `app-qt`, in the workspace next to the GTK `app`. Each slice lands on `main` as its own pull request from a worktree branch. `just install` keeps installing the GTK app until slice 11, which deletes it and switches over. Until then, `just run-qt` runs the Qt app.
 
-Already done: slices 2 to 8. Try the Qt app on the scratch Library with `just scratch-qt`.
+Already done: slices 2 to 9. Try the Qt app on the scratch Library with `just scratch-qt`.
 
 ```
 1 ────────────────► 9
@@ -92,8 +92,8 @@ Already done: slices 2 to 8. Try the Qt app on the scratch Library with `just sc
 
 The GTK app's Device features, so the switch loses nothing ([device-tasks.md](./device-tasks.md)). Not on macOS yet.
 
-- Notice Kindles as they are mounted and unmounted (`QStorageInfo`, polled or triggered by a mount watcher) and check each with `Device::at`. The first one wins. The `ARMARIUM_DEVICE` override and `just scratch-kindle` keep working.
-- The header indicator with name, free space and Eject. Eject goes through UDisks2 over D-Bus, so the Kindle re-indexes.
+- Notice Kindles as they are mounted and unmounted by reading `/proc/self/mountinfo` every two seconds (removable mounts under `/run/media`, `/media` and `/mnt`) and checking each with `Device::at`. The first one wins. The `ARMARIUM_DEVICE` override and `just scratch-kindle` keep working.
+- The header indicator with name, free space and Eject. Eject goes through UDisks2 (`udisksctl unmount` and `power-off`), so the Kindle re-indexes.
 - Ticks on Covers in both views and "On Kindle" in the sidebar.
 - Send and Remove, with progress, the summary and the disconnect handling from the GTK app.
 
