@@ -7,13 +7,13 @@ Armarium is a personal, Linux-native ebook library for DRM-free books, in the sp
 
 ## Technology
 
-- GTK4 + libadwaita via gtk4-rs, UI in Blueprint, custom widgets via GObject subclassing (no Relm4). See [ADR 0001](./adr/0001-gtk4-libadwaita-in-rust.md).
-- Follows the system light/dark scheme through libadwaita; no custom palette.
+- Qt Quick: the UI is QML, and the objects and list models behind it are Rust, through cxx-qt. See [ADR 0010](./adr/0010-qt-quick-on-linux-and-macos.md), which replaced GTK4 + libadwaita ([ADR 0001](./adr/0001-gtk4-libadwaita-in-rust.md)).
+- Follows the Omarchy theme live where there is one; elsewhere a palette of its own that follows the system's light/dark setting.
 - Cargo workspace:
-  - **`core`**: Library, database, Import, metadata extraction, Cover extraction, EPUB to AZW3 conversion. No GTK widgets. Unit-tested.
-  - **`app`**: the GTK UI on top of `core`.
+  - **`core`**: Library, database, Import, metadata extraction, Cover extraction, EPUB to AZW3 conversion. No UI. Unit-tested.
+  - **`app`**: the Qt Quick UI on top of `core`.
 - Crates: `rusqlite` (hand-written SQL, numbered migrations, no ORM), `zip` + `quick-xml` (EPUB OPF/cover parsing), `poppler-rs` (PDF metadata and page-1 render), `gio` (Trash), `image` (thumbnails).
-- Requires `blueprint-compiler` (Arch `extra` repo) and a Rust toolchain via `rustup` (see [Toolchain](#toolchain)).
+- Requires Qt 6 (Arch `extra` repo, or Homebrew on macOS) and a Rust toolchain via `rustup` (see [Toolchain](#toolchain)).
 
 ### Dependency policy
 
@@ -21,15 +21,14 @@ Vetted on crates.io in October 2026: each crate has a long history, tens of thou
 
 | Crate | Maintained by | Note |
 |---|---|---|
-| `gtk4`, `glib`, `gio` | gtk-rs project | |
-| `libadwaita` | GNOME World/Rust | |
+| `cxx-qt`, `cxx-qt-lib`, `cxx-qt-build` | KDAB | Rust QObjects behind the QML, built by `cargo` |
+| `cxx` | dtolnay | The C++/Rust bridge cxx-qt builds on |
 | `poppler-rs` | GNOME World/Rust (gtk-rs maintainers) | **Not** `poppler`, an older third-party crate with a confusingly similar name |
 | `rusqlite` | rusqlite org | |
 | `zip` | zip-rs/zip2 | Maintainer changed in 2024 and major versions move fast; pin it |
 | `quick-xml` | tafia/quick-xml | |
 | `image` | image-rs org | |
 | `flate2` | rust-lang | Already pulled in by `zip`; used directly for AZW3 font records, with the same `zlib-rs` backend |
-| `soup3` | gtk-rs project | Bindings to the system libsoup3 for the online Cover search; TLS comes from the system's glib-networking. See [ADR 0009](./adr/0009-online-cover-search-via-libsoup.md) |
 | `serde`, `serde_json` | serde-rs (dtolnay) | Reading the Apple Books search response |
 
 Rules:
@@ -37,7 +36,7 @@ Rules:
 - Spell crate names exactly; double-check any new crate's owners and repo before adding it.
 - Commit `Cargo.lock`; review `cargo tree` when the dependency graph changes.
 - Run `cargo deny` (advisories, licences, allowed sources: crates.io only) and `cargo audit` against RustSec.
-- Turn off crate features we do not need; prefer system libraries from Arch's signed repos (GTK, poppler, SQLite) over vendored C sources.
+- Turn off crate features we do not need; prefer system libraries from Arch's signed repos (Qt, poppler, SQLite) over vendored C sources.
 - Any crate added later goes through the same check.
 
 ### Cooldown: nothing younger than 7 days
@@ -47,7 +46,7 @@ No crate version, toolchain or tool is used until it has been public for at leas
 - **Cargo**: `.cargo/config.toml` sets `registry.global-min-publish-age = "7 days"` with `resolver.incompatible-publish-age = "deny"`, so the resolver skips young versions, including transitive ones. Versions already in `Cargo.lock` are kept. Requires Cargo 1.100+ (older Cargo ignores the key).
 - **Lockfile check**: a stdlib-only Python pre-commit hook reads `Cargo.lock`, looks up each version's publish date on crates.io and blocks the commit if any is under 7 days old. Deliberate exceptions (e.g. an urgent security fix, admitted with `CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow cargo update -p <crate>`) must be listed with a reason in `cooldown-exceptions.toml`; the hook flags entries once they are old enough to remove. Publish times come from the crates.io sparse index (`pubtime`, the same data Cargo uses); versions that pass are cached in `.git/cooldown-cache.json`. Unreachable index or non-crates.io sources block the commit. Lives in `.githooks/pre-commit` → `scripts/cooldown_check.py` (tests: `python3 -I scripts/test_cooldown_check.py`). Enable once per clone: `just hooks`.
 - **Slower checks** (`cargo deny check`, `cargo audit`, clippy, tests) run from `just check` (policy in `deny.toml`), not the commit hook, since they need network access to the advisory database.
-- **Tools**: `cargo-deny`, `cargo-audit` and `blueprint-compiler` come from Arch's `extra` repo, never `cargo install` (which the cooldown does not cover).
+- **Tools**: `cargo-deny` and `cargo-audit` come from Arch's `extra` repo, never `cargo install` (which the cooldown does not cover).
 
 ### Toolchain
 

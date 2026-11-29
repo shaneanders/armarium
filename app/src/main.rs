@@ -1,85 +1,57 @@
-mod book_details;
-mod book_list;
-mod book_object;
-mod book_tile;
-mod bulk_metadata_dialog;
-mod cover_picker;
-mod cover_search;
-mod device_watch;
-mod merge_dialog;
-mod metadata_dialog;
+//! Armarium's Qt Quick frontend (ADR 0010). The window is QML; the objects
+//! behind it are Rust, through cxx-qt.
+
+mod book_model;
+mod covers;
+mod edit_form;
+mod files;
+mod import_report;
+mod instance;
+mod lines;
+mod mounts;
 mod profile;
+mod prompts;
+mod send_report;
+mod session;
 mod settings;
-mod steady_content;
-mod suggestion_popover;
+mod shelf;
+mod theme;
 mod thumbnails;
-mod window;
 
-use adw::prelude::*;
-use gtk::{gio, glib};
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
-fn main() -> glib::ExitCode {
-    gio::resources_register_include!("armarium.gresource").expect("bundled resources are valid");
+const MAIN_QML: &str = "qrc:/qt/qml/Armarium/qml/Main.qml";
 
-    let app = adw::Application::builder()
-        .application_id(profile::APP_ID)
-        .flags(profile::APP_FLAGS)
-        .resource_base_path("/io/github/shaneanders/Armarium")
-        .build();
-    app.connect_startup(setup_actions);
-    app.connect_activate(|app| {
-        let window = app
-            .active_window()
-            .unwrap_or_else(|| window::Window::new(app).upcast());
-        window.present();
-        if let Some(path) = std::env::var_os("ARMARIUM_SCREENSHOT") {
-            screenshot_after_startup(&window, path.into());
+fn main() {
+    let dirs = profile::Dirs::from_env();
+    if !profile::DEVEL {
+        let socket = instance::socket_path(&dirs.cache_dir());
+        match instance::claim(&socket) {
+            Ok(instance::Claim::Primary(listener)) => session::hand_over(listener),
+            Ok(instance::Claim::Forwarded) => return,
+            // Better two windows than none.
+            Err(e) => eprintln!("cannot claim {}: {e}", socket.display()),
         }
-    });
-    app.run()
-}
+    }
 
-/// Development aid: renders `window` to a PNG at `path` once it has settled,
-/// then quits. Lets the UI be checked without access to the screen.
-fn screenshot_after_startup(window: &gtk::Window, path: std::path::PathBuf) {
-    let window = window.clone();
-    glib::timeout_add_seconds_local_once(2, move || {
-        let (w, h) = (window.width(), window.height());
-        let paintable = gtk::WidgetPaintable::new(Some(&window));
-        let snapshot = gtk::Snapshot::new();
-        paintable.snapshot(&snapshot, w as f64, h as f64);
-        if let (Some(node), Some(renderer)) = (snapshot.to_node(), window.renderer()) {
-            let texture = renderer.render_texture(node, None);
-            if let Err(e) = texture.save_to_png(&path) {
-                eprintln!("screenshot failed: {e}");
-            }
-        } else {
-            eprintln!("screenshot failed: the window has nothing to render");
-        }
-        // Not close(), which would only close an open dialog.
-        window.destroy();
-    });
-}
-
-fn setup_actions(app: &adw::Application) {
-    let about = gio::ActionEntry::builder("about")
-        .activate(|app: &adw::Application, _, _| {
-            let dialog = adw::AboutDialog::builder()
-                .application_name("Armarium")
-                .application_icon("accessories-dictionary")
-                .developer_name("Shane Anderson")
-                .version(env!("CARGO_PKG_VERSION"))
-                .comments("A personal library for DRM-free ebooks")
-                .website("https://github.com/shaneanders/armarium")
-                .issue_url("https://github.com/shaneanders/armarium/issues")
-                .license_type(gtk::License::Gpl30)
-                .build();
-            dialog.present(app.active_window().as_ref());
-        })
-        .build();
-    let quit = gio::ActionEntry::builder("quit")
-        .activate(|app: &adw::Application, _, _| app.quit())
-        .build();
-    app.add_action_entries([about, quit]);
-    app.set_accels_for_action("app.quit", &["<Control>q"]);
+    let mut app = QGuiApplication::new();
+    QGuiApplication::set_desktop_file_name(&QString::from(profile::APP_ID));
+    if let Some(mut app) = app.as_mut() {
+        app.as_mut()
+            .set_application_name(&QString::from("Armarium"));
+        app.set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
+    }
+    let mut engine = QQmlApplicationEngine::new();
+    if let Some(mut engine) = engine.as_mut() {
+        // QML errors are already on stderr; without a window there is
+        // nothing to run.
+        engine
+            .as_mut()
+            .on_object_creation_failed(|_, _| std::process::exit(1))
+            .release();
+        engine.load(&QUrl::from(MAIN_QML));
+    }
+    if let Some(app) = app.as_mut() {
+        std::process::exit(app.exec());
+    }
 }

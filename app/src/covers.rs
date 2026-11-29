@@ -59,7 +59,7 @@ mod tests {
 
     #[test]
     fn stages_images_as_jpeg_and_refuses_anything_else() {
-        let dir = std::env::temp_dir().join(format!("armarium-qt-covers-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("armarium-app-covers-{}", std::process::id()));
         let staged = stage(&png(20, 30), &dir).unwrap();
         assert_eq!(image::image_dimensions(&staged).unwrap(), (20, 30));
         assert_eq!(

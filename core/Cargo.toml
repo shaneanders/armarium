@@ -1,6 +1,6 @@
 [package]
 name = "armarium-core"
-description = "Library, database and Import for Armarium; no GTK widgets."
+description = "Library, database and Import for Armarium; no UI."
 version.workspace = true
 edition.workspace = true
 license = "GPL-3.0-or-later AND GPL-3.0-only"

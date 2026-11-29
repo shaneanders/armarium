@@ -1,6 +1,6 @@
 # Armarium
 
-A personal desktop ebook library for DRM-free books on Linux. Built with GTK4 and libadwaita in Rust.
+A personal desktop ebook library for DRM-free books on Linux and macOS. Built with Qt Quick and Rust.
 
 Armarium collects your EPUBs and PDFs into one managed folder, keeps their metadata and covers, and lets you browse them as a cover grid or a list.
 
@@ -31,8 +31,8 @@ Requirements:
 
 - [rustup](https://rustup.rs) (the toolchain is pinned in `rust-toolchain.toml`)
 - [just](https://github.com/casey/just)
-- GTK 4.22+, libadwaita 1.9+, poppler-glib, SQLite
-- `blueprint-compiler`
+- Qt 6.8+ (on Arch: `qt6-base`, `qt6-declarative`), poppler-glib, SQLite and a C++ compiler
+- `lld` is optional; without it the build links with gold and Cargo prints a deprecation warning
 
 ```sh
 rustup toolchain install
@@ -43,7 +43,7 @@ just install    # installs to ~/.local, with an app launcher entry
 
 ### macOS
 
-The Qt app (`app-qt`, see [ADR 0010](docs/adr/0010-qt-quick-on-linux-and-macos.md)) also builds on macOS 13 or later. Sending to a Kindle isn't supported there yet.
+Armarium also builds on macOS 13 or later (see [ADR 0010](docs/adr/0010-qt-quick-on-linux-and-macos.md)). Sending to a Kindle isn't supported there yet.
 
 ```sh
 brew install rustup just qt poppler pkgconf
@@ -91,7 +91,7 @@ Vocabulary is defined in [GLOSSARY.md](GLOSSARY.md), the v1 scope in [docs/v1-pl
 
 Sending to a Kindle would not exist without [calibre](https://calibre-ebook.com) and its author, Kovid Goyal. Calibre has been the go-to ebook manager for nearly two decades, and its AZW3 writer is the product of years of careful reverse engineering of Amazon's formats. Armarium's EPUB to AZW3 conversion (`core/src/azw3/`) is a Rust port of that writer, so the credit for how it works belongs to Kovid and calibre's contributors; any bugs in the port are ours. If you find Armarium useful, please consider [supporting calibre](https://calibre-ebook.com/donate). See [NOTICE](NOTICE) for the files involved.
 
-Armarium is also built on the work of the [GTK](https://gtk.org), [libadwaita](https://gitlab.gnome.org/GNOME/libadwaita), [gtk-rs](https://gtk-rs.org), [Poppler](https://poppler.freedesktop.org) and [SQLite](https://sqlite.org) projects.
+Armarium is also built on the work of the [Qt](https://www.qt.io), [CXX-Qt](https://github.com/KDAB/cxx-qt), [Poppler](https://poppler.freedesktop.org) and [SQLite](https://sqlite.org) projects.
 
 ## License
 

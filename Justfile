@@ -24,11 +24,6 @@ build:
 run *args:
     cargo run -p armarium -- "$@"
 
-# Run a development build of the Qt app (ADR 0010; replaces the GTK app once it reaches parity)
-[positional-arguments]
-run-qt *args:
-    cargo run -p armarium-qt -- "$@"
-
 # Build a release and install it for this user, with an app launcher entry
 install:
     cargo build --release -p armarium
@@ -37,20 +32,20 @@ install:
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
     @echo "Installed {{ prefix }}/bin/armarium"
 
-# macOS: build an unsigned Armarium.app of the Qt app in target/release, with
+# macOS: build an unsigned Armarium.app in target/release, with
 # Qt and Homebrew's libraries bundled (needs Homebrew's qt, poppler, pkgconf)
 bundle-mac:
     #!/usr/bin/env bash
     set -euo pipefail
     qt="$(brew --prefix qt)"
-    QMAKE="$qt/bin/qmake" cargo build --release -p armarium-qt
+    QMAKE="$qt/bin/qmake" cargo build --release -p armarium
     app=target/release/Armarium.app
     rm -rf "$app"
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-    cp target/release/armarium-qt "$app/Contents/MacOS/Armarium"
-    version="$(cargo pkgid -p armarium-qt | sed 's/.*[#@]//')"
-    sed "s/@VERSION@/$version/g" app-qt/macos/Info.plist > "$app/Contents/Info.plist"
-    "$qt/bin/macdeployqt" "$app" -qmldir=app-qt/qml
+    cp target/release/armarium "$app/Contents/MacOS/Armarium"
+    version="$(cargo pkgid -p armarium | sed 's/.*[#@]//')"
+    sed "s/@VERSION@/$version/g" app/macos/Info.plist > "$app/Contents/Info.plist"
+    "$qt/bin/macdeployqt" "$app" -qmldir=app/qml
     # macdeployqt rewrites library paths, which breaks the linker's ad-hoc
     # signatures; Apple silicon won't run unsigned code, so sign it again.
     codesign --force --deep --sign - "$app"
@@ -122,13 +117,6 @@ scratch *args:
     ARMARIUM_LIBRARY={{ quote(scratch / "library") }} XDG_CACHE_HOME={{ quote(scratch / "cache") }} \
         ARMARIUM_SETTINGS={{ quote(scratch / "settings.ini") }} \
         cargo run -p armarium -- "$@"
-
-# Open the Qt app on the existing scratch Library
-[positional-arguments]
-scratch-qt *args:
-    ARMARIUM_LIBRARY={{ quote(scratch / "library") }} XDG_CACHE_HOME={{ quote(scratch / "cache") }} \
-        ARMARIUM_SETTINGS={{ quote(scratch / "settings.ini") }} \
-        cargo run -p armarium-qt -- "$@"
 
 # Open the app on the scratch Library with a scratch Kindle (a plain folder) connected
 [positional-arguments]
