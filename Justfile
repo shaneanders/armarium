@@ -32,12 +32,28 @@ install:
     sed 's|^Exec=armarium$|Exec={{ prefix }}/bin/armarium|' app/data/{{ desktop }} \
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
     install -Dm644 app/data/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg {{ quote(prefix / icon) }}
+    @just refresh-icons
     @echo "Installed {{ prefix }}/bin/armarium"
 
 # Remove what `just install` added (the Library and settings are kept)
 uninstall:
     rm -f {{ quote(prefix / "bin/armarium") }} {{ quote(prefix / "share/applications" / desktop) }} \
         {{ quote(prefix / icon) }}
+    @just refresh-icons
+
+# Tell icon theme users that the hicolor theme changed. A cache that is already
+# there is rebuilt, or GTK would keep using it and miss the change; none is
+# created, since other installs that skip this step would leave it stale.
+[private]
+refresh-icons:
+    #!/usr/bin/env sh
+    set -eu
+    dir={{ quote(prefix / "share/icons/hicolor") }}
+    [ -d "$dir" ] || exit 0
+    touch "$dir"
+    if [ -f "$dir/icon-theme.cache" ]; then
+        gtk4-update-icon-cache --quiet --ignore-theme-index --force "$dir"
+    fi
 
 # Run every automated test: Rust crates and the cooldown script
 test:
