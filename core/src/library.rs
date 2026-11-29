@@ -34,7 +34,7 @@ impl Library {
         Ok(Library {
             root,
             db,
-            trash: Box::new(trash_with_gio),
+            trash: Box::new(trash_with_system),
         })
     }
 
@@ -80,9 +80,63 @@ impl Library {
     }
 }
 
-fn trash_with_gio(path: &Path) -> std::io::Result<()> {
-    use gio::prelude::FileExt;
-    gio::File::for_path(path)
-        .trash(gio::Cancellable::NONE)
-        .map_err(|e| std::io::Error::other(e.message().to_owned()))
+/// Moves `path` to the system Trash: the freedesktop Trash on Linux, the
+/// Finder's on macOS.
+fn trash_with_system(path: &Path) -> std::io::Result<()> {
+    trash::delete(path).map_err(|e| std::io::Error::other(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::TempDir;
+    use std::fs;
+    use std::process::Command;
+
+    /// Set only in the child process `trash_moves_a_file_to_the_home_trash`
+    /// starts, where it points at a scratch data folder.
+    const CHILD: &str = "ARMARIUM_TEST_TRASH_CHILD";
+
+    /// Trashes for real, so it runs in a child process whose `XDG_DATA_HOME`
+    /// is a scratch folder: the user's own Trash is never touched, and no
+    /// environment variable changes under the other tests' threads.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn trash_moves_a_file_to_the_home_trash() {
+        let data = TempDir::new();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "library::tests::trash_child",
+                "--include-ignored",
+            ])
+            .env(CHILD, "1")
+            .env("XDG_DATA_HOME", data.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stdout)
+        );
+        let trashed = data.path().join("Trash/files/book.epub");
+        assert_eq!(fs::read(trashed).unwrap(), b"words");
+        let info = fs::read_to_string(data.path().join("Trash/info/book.epub.trashinfo")).unwrap();
+        assert!(info.contains("DeletionDate="), "{info}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "run by trash_moves_a_file_to_the_home_trash"]
+    fn trash_child() {
+        assert!(
+            std::env::var_os(CHILD).is_some(),
+            "run it through its parent test"
+        );
+        let data = PathBuf::from(std::env::var_os("XDG_DATA_HOME").unwrap());
+        let file = data.join("book.epub");
+        fs::write(&file, b"words").unwrap();
+        trash_with_system(&file).unwrap();
+        assert!(!file.exists());
+    }
 }
