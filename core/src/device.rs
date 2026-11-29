@@ -195,11 +195,7 @@ impl Device {
         if let Some(bytes) = self.free_space {
             return Ok(bytes);
         }
-        use gio::prelude::FileExt;
-        let info = gio::File::for_path(&self.root)
-            .query_filesystem_info(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE, gio::Cancellable::NONE)
-            .map_err(|e| Error::Io(io::Error::other(e.message().to_owned())))?;
-        Ok(info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE))
+        free_bytes(&self.root)
     }
 
     /// Deletes the partial copies an interrupted Send left in `documents/`.
@@ -235,6 +231,12 @@ impl Prepared {
     fn size(&self) -> u64 {
         (self.bytes.len() + self.thumbnail.as_ref().map_or(0, Vec::len)) as u64
     }
+}
+
+/// Bytes free to an unprivileged user on the filesystem holding `path`.
+fn free_bytes(path: &Path) -> Result<u64> {
+    let stat = rustix::fs::statvfs(path).map_err(io::Error::from)?;
+    Ok(stat.f_bavail.saturating_mul(stat.f_frsize))
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -286,6 +288,21 @@ mod tests {
         fs::create_dir(dir.path().join("documents")).unwrap();
         fs::create_dir(dir.path().join("system")).unwrap();
         dir
+    }
+
+    #[test]
+    fn free_space_reads_the_filesystem() {
+        let dir = TempDir::new();
+        let free = free_bytes(dir.path()).unwrap();
+        let stat = rustix::fs::statvfs(dir.path()).unwrap();
+        assert!(free > 0);
+        assert!(free <= stat.f_blocks * stat.f_frsize);
+    }
+
+    #[test]
+    fn free_space_of_a_missing_folder_is_an_error() {
+        let dir = TempDir::new();
+        assert!(free_bytes(&dir.path().join("gone")).is_err());
     }
 
     fn png() -> Vec<u8> {
