@@ -4,10 +4,12 @@
 mod book_model;
 mod covers;
 mod edit_form;
+mod files;
 mod import_report;
 mod instance;
 mod lines;
 mod profile;
+mod prompts;
 mod session;
 mod settings;
 mod shelf;

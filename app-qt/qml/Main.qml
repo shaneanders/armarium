@@ -21,6 +21,53 @@ ApplicationWindow {
             bulkDialog.edit(edit.ids, edit.form);
     }
 
+    // Opens the selected Book's Format `ext` ("" for its EPUB, else its
+    // PDF) in the default Reader.
+    function openFormat(ext) {
+        const target = books.formatUrl(ext);
+        if (target === "")
+            return;
+        const found = JSON.parse(target);
+        if (found.error !== undefined)
+            toast.show(found.error);
+        else if (!Qt.openUrlExternally(found.url))
+            toast.show(qsTr("Could not open the book"));
+    }
+
+    function showInFiles() {
+        const folder = books.showInFiles();
+        if (folder !== "" && !Qt.openUrlExternally(folder))
+            toast.show(qsTr("Could not show the book"));
+    }
+
+    function confirmDelete() {
+        const prompt = books.deletePrompt();
+        if (prompt === "")
+            return;
+        confirm.ask(JSON.parse(prompt), () => {
+            const error = books.deleteSelected();
+            if (error !== "")
+                toast.show(error);
+        });
+    }
+
+    function confirmDeleteFormat(ext) {
+        const prompt = books.deleteFormatPrompt(ext);
+        if (prompt === "")
+            return;
+        confirm.ask(JSON.parse(prompt), () => {
+            const error = books.deleteFormat(ext);
+            if (error !== "")
+                toast.show(error);
+        });
+    }
+
+    function mergeSelected() {
+        const form = books.mergeForm();
+        if (form !== "")
+            mergeDialog.ask(JSON.parse(form));
+    }
+
     function zoom(steps) {
         session.coverWidth = steps === 0 ? 160 : session.coverWidth + steps * 32;
     }
@@ -78,6 +125,79 @@ ApplicationWindow {
 
     ImportDetails {
         id: importDetails
+    }
+
+    ConfirmDialog {
+        id: confirm
+    }
+
+    MergeDialog {
+        id: mergeDialog
+
+        books: books
+        onMerged: message => toast.show(message)
+    }
+
+    // The menu for the selection, on a right-click.
+    Menu {
+        id: bookMenu
+
+        readonly property var book: books.details ? JSON.parse(books.details) : null
+        readonly property int selected: books.selectedCount
+
+        function showAt(view, point) {
+            popup(view, point.x, point.y);
+        }
+
+        Instantiator {
+            model: bookMenu.selected === 1 && bookMenu.book ? bookMenu.book.formats : []
+            onObjectAdded: (index, object) => bookMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => bookMenu.removeItem(object)
+
+            delegate: MenuItem {
+                required property var modelData
+
+                text: qsTr("Open %1").arg(modelData.label)
+                onTriggered: window.openFormat(modelData.extension)
+            }
+        }
+
+        MenuSeparator {
+            visible: bookMenu.selected === 1
+            height: visible ? implicitHeight : 0
+        }
+
+        MenuItem {
+            text: bookMenu.selected === 1 ? qsTr("Edit Metadata…") : qsTr("Edit Metadata of %n Books…", "", bookMenu.selected)
+            onTriggered: window.editSelected()
+        }
+
+        MenuItem {
+            visible: bookMenu.selected === 1
+            height: visible ? implicitHeight : 0
+            text: qsTr("Show in Files")
+            onTriggered: window.showInFiles()
+        }
+
+        MenuItem {
+            visible: bookMenu.selected > 1
+            height: visible ? implicitHeight : 0
+            text: qsTr("Merge %n Books…", "", bookMenu.selected)
+            onTriggered: window.mergeSelected()
+        }
+
+        MenuSeparator {}
+
+        MenuItem {
+            text: bookMenu.selected === 1 ? qsTr("Move to Trash…") : qsTr("Move %n Books to Trash…", "", bookMenu.selected)
+            onTriggered: window.confirmDelete()
+        }
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Delete]
+        enabled: !search.activeFocus && books.selectedCount > 0
+        onActivated: window.confirmDelete()
     }
 
     MetadataDialog {
@@ -372,12 +492,18 @@ ApplicationWindow {
                     BookGrid {
                         id: grid
 
+                        onActivated: window.openFormat("")
+                        onMenuRequested: (index, point) => bookMenu.showAt(grid, point)
+
                         books: books
                         coverWidth: session.coverWidth
                     }
 
                     BookList {
                         id: list
+
+                        onActivated: window.openFormat("")
+                        onMenuRequested: (index, point) => bookMenu.showAt(list, point)
 
                         books: books
                     }
@@ -389,6 +515,9 @@ ApplicationWindow {
                     visible: books.total > 0 && !window.detailsHidden
                     books: books
                     onEditRequested: window.editSelected()
+                    onMergeRequested: window.mergeSelected()
+                    onOpenFormat: ext => window.openFormat(ext)
+                    onDeleteFormat: ext => window.confirmDeleteFormat(ext)
                 }
             }
         }

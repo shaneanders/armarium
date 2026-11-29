@@ -9,6 +9,11 @@ ListView {
 
     required property BookModel books
 
+    // A Book was double-clicked, or Enter pressed on it: open it.
+    signal activated(int index)
+    // A Book was right-clicked at `point` (in this view's coordinates).
+    signal menuRequested(int index, point point)
+
     // Fixed columns; Title and Authors share what is left, 3:2.
     readonly property int coverColumn: 56
     readonly property int seriesColumn: 170
@@ -34,6 +39,11 @@ ListView {
     ScrollBar.vertical: ScrollBar {}
 
     Keys.onPressed: event => {
+        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && currentIndex >= 0) {
+            activated(currentIndex);
+            event.accepted = true;
+            return;
+        }
         const extend = (event.modifiers & Qt.ShiftModifier) !== 0;
         const before = currentIndex;
         if (currentIndex < 0)
@@ -209,10 +219,22 @@ ListView {
 
         MouseArea {
             anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: mouse => {
                 list.forceActiveFocus();
                 list.currentIndex = row.index;
+                if (mouse.button === Qt.RightButton) {
+                    // Right-clicking a Book outside the selection selects it.
+                    if (!row.selected)
+                        list.books.click(row.index, false, false);
+                    list.menuRequested(row.index, mapToItem(list, mouse.x, mouse.y));
+                    return;
+                }
                 list.books.click(row.index, (mouse.modifiers & Qt.ControlModifier) !== 0, (mouse.modifiers & Qt.ShiftModifier) !== 0);
+            }
+            onDoubleClicked: mouse => {
+                if (mouse.button === Qt.LeftButton)
+                    list.activated(row.index);
             }
         }
     }

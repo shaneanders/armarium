@@ -8,6 +8,11 @@ GridView {
     id: grid
 
     required property BookModel books
+
+    // A Book was double-clicked, or Enter pressed on it: open it.
+    signal activated(int index)
+    // A Book was right-clicked at `point` (in this view's coordinates).
+    signal menuRequested(int index, point point)
     required property int coverWidth
 
     readonly property int spacing: 24
@@ -31,6 +36,11 @@ GridView {
     ScrollBar.vertical: ScrollBar {}
 
     Keys.onPressed: event => {
+        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && currentIndex >= 0) {
+            activated(currentIndex);
+            event.accepted = true;
+            return;
+        }
         const extend = (event.modifiers & Qt.ShiftModifier) !== 0;
         const before = currentIndex;
         if (currentIndex < 0)
@@ -108,10 +118,22 @@ GridView {
 
         MouseArea {
             anchors.fill: parent
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
             onClicked: mouse => {
                 grid.forceActiveFocus();
                 grid.currentIndex = tile.index;
+                if (mouse.button === Qt.RightButton) {
+                    // Right-clicking a Book outside the selection selects it.
+                    if (!tile.selected)
+                        grid.books.click(tile.index, false, false);
+                    grid.menuRequested(tile.index, mapToItem(grid, mouse.x, mouse.y));
+                    return;
+                }
                 grid.books.click(tile.index, (mouse.modifiers & Qt.ControlModifier) !== 0, (mouse.modifiers & Qt.ShiftModifier) !== 0);
+            }
+            onDoubleClicked: mouse => {
+                if (mouse.button === Qt.LeftButton)
+                    grid.activated(tile.index);
             }
         }
     }

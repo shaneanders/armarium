@@ -15,6 +15,10 @@ Rectangle {
 
     // The user asked to edit the selected Books' Metadata.
     signal editRequested
+    signal mergeRequested
+    // Open, or move to the Trash, the selected Book's Format `ext`.
+    signal openFormat(string ext)
+    signal deleteFormat(string ext)
 
     color: Style.sunken
 
@@ -42,6 +46,13 @@ Rectangle {
             visible: pane.books.selectedCount > 1
             text: qsTr("Edit %n Books…", "", pane.books.selectedCount)
             onClicked: pane.editRequested()
+        }
+
+        Button {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: pane.books.selectedCount > 1
+            text: qsTr("Merge %n Books…", "", pane.books.selectedCount)
+            onClicked: pane.mergeRequested()
         }
     }
 
@@ -135,7 +146,7 @@ Rectangle {
                         Column {
                             anchors.verticalCenter: parent.verticalCenter
                             x: 12
-                            width: parent.width - 24
+                            width: parent.width - 160
 
                             Label {
                                 text: formatRow.modelData.label
@@ -149,6 +160,26 @@ Rectangle {
                                 color: Style.muted
                                 font.pixelSize: 12
                                 elide: Text.ElideMiddle
+                            }
+                        }
+
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 4
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 0
+
+                            Button {
+                                text: qsTr("Open")
+                                flat: true
+                                onClicked: pane.openFormat(formatRow.modelData.extension)
+                            }
+
+                            ToolButton {
+                                text: "🗑"
+                                onClicked: pane.deleteFormat(formatRow.modelData.extension)
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Move %1 to Trash…").arg(formatRow.modelData.label)
                             }
                         }
 

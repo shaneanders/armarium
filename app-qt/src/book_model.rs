@@ -9,7 +9,7 @@ use std::pin::Pin;
 use std::sync::mpsc;
 
 use armarium_core::library::Library;
-use armarium_core::model::{Book, BookId, SortKey};
+use armarium_core::model::{Book, BookId, FormatKind, SortKey};
 use armarium_core::suggest::Suggestions;
 use armarium_core::text;
 use cxx_qt::{CxxQtType, Threading};
@@ -20,9 +20,11 @@ use cxx_qt_lib::{
 use crate::book_model::qobject::QList_QUrl;
 use crate::covers;
 use crate::edit_form;
+use crate::files;
 use crate::import_report;
 use crate::lines;
 use crate::profile::Dirs;
+use crate::prompts;
 use crate::settings;
 use crate::shelf::Shelf;
 use crate::thumbnails;
@@ -124,6 +126,52 @@ pub mod qobject {
 
         #[qinvokable]
         fn stage_cover_file(self: &BookModel, url: &QUrl) -> QString;
+
+        /// Where the selected Book's Format with extension `ext` is, to open
+        /// it: `{"url"}`, or `{"error"}` if it is missing. An empty `ext`
+        /// means the Book's EPUB, or else its PDF.
+        #[qinvokable]
+        fn format_url(self: &BookModel, ext: &QString) -> QString;
+
+        /// Shows the selected Book in the file manager, its first Format
+        /// selected. Returns a folder URL for QML to open if the file
+        /// manager can't be asked directly, else "".
+        #[qinvokable]
+        fn show_in_files(self: &BookModel) -> QString;
+
+        /// The question before moving the selection to the Trash, as JSON
+        /// `{"heading", "body"}`, or "" with nothing selected.
+        #[qinvokable]
+        fn delete_prompt(self: &BookModel) -> QString;
+
+        /// Moves the selected Books to the Trash; returns what went wrong,
+        /// or "".
+        #[qinvokable]
+        fn delete_selected(self: Pin<&mut BookModel>) -> QString;
+
+        #[qinvokable]
+        fn delete_format_prompt(self: &BookModel, ext: &QString) -> QString;
+
+        /// Moves the selected Book's Format with extension `ext` to the
+        /// Trash; returns what went wrong, or "".
+        #[qinvokable]
+        fn delete_format(self: Pin<&mut BookModel>, ext: &QString) -> QString;
+
+        /// The selected Books for the Merge dialog as JSON: `{"books":
+        /// [{"id", "title", "subtitle", "cover"}], "keep"}` (the one kept
+        /// unless the user picks another), or "".
+        #[qinvokable]
+        fn merge_form(self: &BookModel) -> QString;
+
+        /// The Merge dialog's text when keeping Book `keep` of `ids`, as
+        /// JSON `{"body", "destructive"}`.
+        #[qinvokable]
+        fn merge_body(self: &BookModel, ids: &QString, keep: i64) -> QString;
+
+        /// Merges the Books `ids` into `keep`; returns a summary or what went
+        /// wrong, as JSON `{"message"}` or `{"error"}`.
+        #[qinvokable]
+        fn merge(self: Pin<&mut BookModel>, ids: &QString, keep: i64) -> QString;
 
         /// Whether `text` is empty or a number in series ("2", "1.5",
         /// "1,5").
@@ -531,6 +579,161 @@ impl qobject::BookModel {
         staged_json(result)
     }
 
+    fn format_url(&self, ext: &QString) -> QString {
+        let ext = ext.to_string();
+        let value = (|| {
+            let book = self.shelf.single()?;
+            let library = self.library.as_ref()?;
+            let format = if ext.is_empty() {
+                book.format(FormatKind::Epub)
+                    .or_else(|| book.format(FormatKind::Pdf))
+            } else {
+                FormatKind::from_extension(&ext).and_then(|kind| book.format(kind))
+            }?;
+            let path = library.format_path(book, format);
+            Some(if path.exists() {
+                serde_json::json!({ "url": file_url(&path) })
+            } else {
+                serde_json::json!({
+                    "error": format!("“{}” is missing from the library folder", format.file_name)
+                })
+            })
+        })();
+        QString::from(value.map(|v| v.to_string()).unwrap_or_default().as_str())
+    }
+
+    fn show_in_files(&self) -> QString {
+        let (Some(book), Some(library)) = (self.shelf.single(), self.library.as_ref()) else {
+            return QString::default();
+        };
+        let dir = library.book_dir(book);
+        let file = book
+            .formats
+            .first()
+            .map(|f| library.format_path(book, f))
+            .filter(|f| f.exists());
+        match file {
+            Some(file) if files::reveal(&file) => QString::default(),
+            _ => QString::from(file_url(&dir).as_str()),
+        }
+    }
+
+    fn delete_prompt(&self) -> QString {
+        let prompt = prompts::delete_books(&self.shelf.selection());
+        QString::from(prompt.map(|p| p.to_string()).unwrap_or_default().as_str())
+    }
+
+    fn delete_selected(mut self: Pin<&mut Self>) -> QString {
+        if let Some(reason) = self.busy_reason() {
+            return QString::from(reason);
+        }
+        let ids: Vec<BookId> = self.shelf.selection().iter().map(|b| b.id).collect();
+        let result = match self.as_mut().rust_mut().library.as_mut() {
+            Some(library) => library.delete_books(&ids).map_err(|e| e.to_string()),
+            None => Ok(()),
+        };
+        self.as_mut().reload();
+        trash_result(result)
+    }
+
+    fn delete_format_prompt(&self, ext: &QString) -> QString {
+        let ext = ext.to_string();
+        let prompt = self.shelf.single().and_then(|book| {
+            let format = book.format(FormatKind::from_extension(&ext)?)?;
+            Some(prompts::delete_format(book, format).to_string())
+        });
+        QString::from(prompt.unwrap_or_default().as_str())
+    }
+
+    fn delete_format(mut self: Pin<&mut Self>, ext: &QString) -> QString {
+        if let Some(reason) = self.busy_reason() {
+            return QString::from(reason);
+        }
+        let ext = ext.to_string();
+        let target = self.shelf.single().and_then(|book| {
+            let format = book.format(FormatKind::from_extension(&ext)?)?;
+            Some((book.id, format.id))
+        });
+        let result = match (target, self.as_mut().rust_mut().library.as_mut()) {
+            (Some((id, format)), Some(library)) => {
+                library.delete_format(id, format).map_err(|e| e.to_string())
+            }
+            _ => Ok(()),
+        };
+        self.as_mut().reload();
+        trash_result(result)
+    }
+
+    fn merge_form(&self) -> QString {
+        let books = self.shelf.selection();
+        if books.len() < 2 {
+            return QString::default();
+        }
+        let owned: Vec<Book> = books.iter().map(|&b| b.clone()).collect();
+        let rows: Vec<serde_json::Value> = books
+            .iter()
+            .map(|book| {
+                serde_json::json!({
+                    "id": book.id.0,
+                    "title": book.metadata.title,
+                    "subtitle": format!("{} · {}", lines::authors_line(book), lines::formats_line(book)),
+                    "cover": self.cover_url(book),
+                })
+            })
+            .collect();
+        let keep = armarium_core::merge::default_keep(&owned);
+        QString::from(
+            serde_json::json!({ "books": rows, "keep": keep })
+                .to_string()
+                .as_str(),
+        )
+    }
+
+    fn merge_body(&self, ids: &QString, keep: i64) -> QString {
+        let books = self.books_by_ids(ids);
+        let Some(index) = books.iter().position(|b| b.id.0 == keep) else {
+            return QString::default();
+        };
+        let (body, destructive) = prompts::merge_body(&books, index);
+        QString::from(
+            serde_json::json!({ "body": body, "destructive": destructive })
+                .to_string()
+                .as_str(),
+        )
+    }
+
+    fn merge(mut self: Pin<&mut Self>, ids: &QString, keep: i64) -> QString {
+        let reply = |value: serde_json::Value| QString::from(value.to_string().as_str());
+        if let Some(reason) = self.busy_reason() {
+            return reply(serde_json::json!({ "error": reason }));
+        }
+        let others: Vec<BookId> = self
+            .books_by_ids(ids)
+            .iter()
+            .map(|b| b.id)
+            .filter(|id| id.0 != keep)
+            .collect();
+        let result = match self.as_mut().rust_mut().library.as_mut() {
+            Some(library) => library.merge_books(BookId(keep), &others),
+            None => Ok(()),
+        };
+        self.as_mut().reload();
+        reply(match result {
+            Ok(()) => {
+                serde_json::json!({ "message": format!("Merged {} books", others.len() + 1) })
+            }
+            Err(e) => serde_json::json!({ "error": format!("Could not merge: {e}") }),
+        })
+    }
+
+    /// The Books whose ids are in the JSON array `ids`, in that order.
+    fn books_by_ids(&self, ids: &QString) -> Vec<Book> {
+        let ids: Vec<i64> = serde_json::from_str(&ids.to_string()).unwrap_or_default();
+        ids.iter()
+            .filter_map(|&id| self.shelf.all().find(|b| b.id.0 == id).cloned())
+            .collect()
+    }
+
     fn series_index_valid(&self, text: &QString) -> bool {
         edit_form::series_index(&text.to_string()).is_ok()
     }
@@ -830,6 +1033,13 @@ impl qobject::BookModel {
     }
 }
 
+fn trash_result(result: Result<(), String>) -> QString {
+    match result {
+        Ok(()) => QString::default(),
+        Err(e) => QString::from(format!("Could not move to the Trash: {e}").as_str()),
+    }
+}
+
 /// Where chosen Covers wait for Save.
 fn staging_dir() -> PathBuf {
     Dirs::from_env().cache_dir().join("staged")
@@ -846,7 +1056,7 @@ fn staged_json(result: Result<PathBuf, String>) -> QString {
     QString::from(value.to_string().as_str())
 }
 
-fn file_url(path: &std::path::Path) -> String {
+pub fn file_url(path: &std::path::Path) -> String {
     let mut url = String::from("file://");
     for byte in path.to_string_lossy().bytes() {
         match byte {
