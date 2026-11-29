@@ -18,6 +18,7 @@ use cxx_qt_lib::{
 };
 
 use crate::book_model::qobject::QList_QUrl;
+use crate::covers;
 use crate::edit_form;
 use crate::import_report;
 use crate::lines;
@@ -25,6 +26,7 @@ use crate::profile::Dirs;
 use crate::settings;
 use crate::shelf::Shelf;
 use crate::thumbnails;
+use cxx_qt_lib::QUrl;
 
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -45,6 +47,8 @@ pub mod qobject {
         include!("cxx-qt-lib/qurl.h");
         type QUrl = cxx_qt_lib::QUrl;
         type QList_QUrl = cxx_qt_lib::QList<cxx_qt_lib::QUrl>;
+        include!("cxx-qt-lib/qbytearray.h");
+        type QByteArray = cxx_qt_lib::QByteArray;
     }
 
     #[auto_cxx_name]
@@ -94,6 +98,32 @@ pub mod qobject {
         /// JSON array.
         #[qinvokable]
         fn series_suggestions(self: &BookModel, typed: &QString) -> QString;
+
+        /// The Apple Books search to start from for a Book titled `title`
+        /// whose first author sorts as `author_sort_name`.
+        #[qinvokable]
+        fn cover_search_term(
+            self: &BookModel,
+            title: &QString,
+            author_sort_name: &QString,
+        ) -> QString;
+
+        /// The Apple Books request for `term`.
+        #[qinvokable]
+        fn cover_search_url(self: &BookModel, term: &QString) -> QString;
+
+        /// The Cover Candidates in an Apple Books `response` as JSON:
+        /// `{"candidates": [...]}` or `{"error": "..."}`.
+        #[qinvokable]
+        fn cover_candidates(self: &BookModel, response: &QString, title: &QString) -> QString;
+
+        /// Keeps an image the user chose (downloaded `bytes`, or the file at
+        /// `url`) until Save, as JSON: `{"path", "url"}` or `{"error"}`.
+        #[qinvokable]
+        fn stage_cover_bytes(self: &BookModel, bytes: &QByteArray) -> QString;
+
+        #[qinvokable]
+        fn stage_cover_file(self: &BookModel, url: &QUrl) -> QString;
 
         /// Whether `text` is empty or a number in series ("2", "1.5",
         /// "1,5").
@@ -247,6 +277,8 @@ pub struct BookModelRust {
 
 impl Default for BookModelRust {
     fn default() -> Self {
+        // Covers chosen in an edit that was then cancelled.
+        let _ = std::fs::remove_dir_all(staging_dir());
         let (sort, descending) = settings::shared()
             .sort()
             .and_then(|(key, desc)| SortKey::parse(&key).map(|k| (k, desc)))
@@ -348,6 +380,7 @@ impl qobject::BookModel {
                 "mode": "single",
                 "id": book.id.0,
                 "form": edit_form::single(book),
+                "cover": self.cover_url(book),
             }),
             books => serde_json::json!({
                 "mode": "bulk",
@@ -364,14 +397,35 @@ impl qobject::BookModel {
         }
         let result = serde_json::from_str::<serde_json::Value>(&form.to_string())
             .map_err(|e| e.to_string())
-            .and_then(|form| edit_form::metadata(&form))
-            .and_then(|metadata| {
+            .and_then(|form| {
+                let metadata = edit_form::metadata(&form)?;
+                let staged = form["cover"]
+                    .as_str()
+                    .filter(|p| !p.is_empty())
+                    .map(PathBuf::from);
+                Ok((metadata, staged))
+            })
+            .and_then(|(metadata, staged)| {
                 let mut rust = self.as_mut().rust_mut();
                 let library = rust.library.as_mut().ok_or("The Library is not open")?;
                 library
                     .update_metadata(BookId(id), metadata)
-                    .map_err(|e| e.to_string())
+                    .map_err(|e| e.to_string())?;
+                let Some(staged) = staged else {
+                    return Ok(None);
+                };
+                let image = std::fs::read(&staged).map_err(|e| e.to_string())?;
+                library
+                    .set_cover(BookId(id), &image)
+                    .map_err(|e| e.to_string())?;
+                let _ = std::fs::remove_file(staged);
+                let book = library.book(BookId(id)).map_err(|e| e.to_string())?;
+                Ok(book.and_then(|book| library.cover_path(&book)))
             });
+        // The new Cover keeps the old one's path, so forget its thumbnail.
+        if let Ok(Some(cover)) = &result {
+            self.thumbs.borrow_mut().done.remove(cover);
+        }
         self.as_mut().reload();
         match result {
             Ok(_) => QString::default(),
@@ -430,6 +484,51 @@ impl qobject::BookModel {
         );
         let matches = suggestions.matching(&typed.to_string());
         QString::from(serde_json::to_string(&matches).unwrap_or_default().as_str())
+    }
+
+    fn cover_search_term(&self, title: &QString, author_sort_name: &QString) -> QString {
+        let sort_name = author_sort_name.to_string();
+        let metadata = armarium_core::model::Metadata {
+            title: title.to_string(),
+            authors: (!sort_name.trim().is_empty())
+                .then(|| armarium_core::model::Author {
+                    name: sort_name.clone(),
+                    sort_name,
+                })
+                .into_iter()
+                .collect(),
+            ..Default::default()
+        };
+        QString::from(armarium_core::cover_search::search_term(&metadata).as_str())
+    }
+
+    fn cover_search_url(&self, term: &QString) -> QString {
+        QString::from(armarium_core::cover_search::search_url(&term.to_string()).as_str())
+    }
+
+    fn cover_candidates(&self, response: &QString, title: &QString) -> QString {
+        let value =
+            match covers::candidates_json(response.to_string().as_bytes(), &title.to_string()) {
+                Ok(rows) => format!("{{\"candidates\": {rows}}}"),
+                Err(e) => serde_json::json!({ "error": e }).to_string(),
+            };
+        QString::from(value.as_str())
+    }
+
+    fn stage_cover_bytes(&self, bytes: &QByteArray) -> QString {
+        staged_json(covers::stage(bytes.as_slice(), &staging_dir()))
+    }
+
+    fn stage_cover_file(&self, url: &QUrl) -> QString {
+        let result = url
+            .to_local_file()
+            .ok_or_else(|| "Only files on this computer can be used".to_owned())
+            .and_then(|path| {
+                std::fs::read(path.to_string())
+                    .map_err(|e| format!("Could not read the image: {e}"))
+            })
+            .and_then(|bytes: Vec<u8>| covers::stage(&bytes, &staging_dir()));
+        staged_json(result)
     }
 
     fn series_index_valid(&self, text: &QString) -> bool {
@@ -695,21 +794,29 @@ impl qobject::BookModel {
         let json = self
             .shelf
             .single()
-            .map(|book| {
-                let cover = self
-                    .library
-                    .as_ref()
-                    .and_then(|l| l.cover_path(book))
-                    .filter(|path| path.exists())
-                    .map(|path| file_url(&path))
-                    .unwrap_or_default();
-                details_json(book, &cover)
-            })
+            .map(|book| details_json(book, &self.cover_url(book)))
             .unwrap_or_default();
         if json != self.details.to_string() {
             self.as_mut().rust_mut().details = QString::from(json.as_str());
             self.as_mut().details_changed();
         }
+    }
+
+    /// The Book's full-size Cover as a URL, or "". The modification time
+    /// tells a replaced Cover from the one QML cached under the same path.
+    fn cover_url(&self, book: &Book) -> String {
+        self.library
+            .as_ref()
+            .and_then(|l| l.cover_path(book))
+            .and_then(|path| {
+                let modified = std::fs::metadata(&path).ok()?.modified().ok()?;
+                let stamp = modified
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .ok()?
+                    .as_millis();
+                Some(format!("{}?v={stamp}", file_url(&path)))
+            })
+            .unwrap_or_default()
     }
 
     fn set_error_text(mut self: Pin<&mut Self>, error: &str) {
@@ -721,6 +828,22 @@ impl qobject::BookModel {
             self.as_mut().error_changed();
         }
     }
+}
+
+/// Where chosen Covers wait for Save.
+fn staging_dir() -> PathBuf {
+    Dirs::from_env().cache_dir().join("staged")
+}
+
+fn staged_json(result: Result<PathBuf, String>) -> QString {
+    let value = match result {
+        Ok(path) => serde_json::json!({
+            "path": path.to_string_lossy(),
+            "url": file_url(&path),
+        }),
+        Err(e) => serde_json::json!({ "error": e }),
+    };
+    QString::from(value.to_string().as_str())
 }
 
 fn file_url(path: &std::path::Path) -> String {

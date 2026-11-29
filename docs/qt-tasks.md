@@ -4,7 +4,7 @@ The work behind [ADR 0010](./adr/0010-qt-quick-on-linux-and-macos.md): replacing
 
 The new frontend is its own crate, `app-qt`, in the workspace next to the GTK `app`. Each slice lands on `main` as its own pull request from a worktree branch. `just install` keeps installing the GTK app until slice 11, which deletes it and switches over. Until then, `just run-qt` runs the Qt app.
 
-Already done: slices 2 to 5. Try the Qt app on the scratch Library with `just scratch-qt`.
+Already done: slices 2 to 6. Try the Qt app on the scratch Library with `just scratch-qt`.
 
 ```
 1 ────────────────► 9
@@ -70,7 +70,7 @@ Already done: slices 2 to 5. Try the Qt app on the scratch Library with `just sc
 ## 6. Covers
 
 - Replace a Cover from an image file.
-- Cover Candidates from Apple Books, fetched with `QNetworkAccessManager` and cached in memory for the run, as [ADR 0009](./adr/0009-online-cover-search-via-libsoup.md) describes. Nothing is sent until the Cover picker opens.
+- Cover Candidates from Apple Books, fetched with QML's `XMLHttpRequest` (Qt's network stack, `QNetworkAccessManager` underneath) and cached in memory for the run, as [ADR 0009](./adr/0009-online-cover-search-via-libsoup.md) describes. Nothing is sent until the Cover picker opens.
 
 **Done when** both ways of replacing a Cover work on Linux and the Mac, and reopening the picker for the same Book in one run sends no second request.
 

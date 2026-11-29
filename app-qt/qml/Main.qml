@@ -16,7 +16,7 @@ ApplicationWindow {
             return;
         const edit = JSON.parse(info);
         if (edit.mode === "single")
-            metadataDialog.edit(edit.id, edit.form);
+            metadataDialog.edit(edit.id, edit.form, edit.cover);
         else
             bulkDialog.edit(edit.ids, edit.form);
     }

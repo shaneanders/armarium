@@ -9,6 +9,7 @@ fn main() {
         QmlFile::from("qml/BookGrid.qml"),
         QmlFile::from("qml/BookList.qml"),
         QmlFile::from("qml/CoverImage.qml"),
+        QmlFile::from("qml/CoverPicker.qml"),
         QmlFile::from("qml/DetailsPane.qml"),
         QmlFile::from("qml/AuthorsEditor.qml"),
         QmlFile::from("qml/BulkMetadataDialog.qml"),

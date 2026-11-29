@@ -11,10 +11,15 @@ Dialog {
     required property BookModel books
     property int bookId: -1
     property string problem
+    // The Cover shown: the Book's own, or one chosen and staged until Save.
+    property string coverUrl
+    property string stagedCover
 
-    function edit(id, form) {
+    function edit(id, form, cover) {
         bookId = id;
         problem = "";
+        coverUrl = cover;
+        stagedCover = "";
         title.text = form.title;
         authors.load(form.authors);
         series.text = form.series;
@@ -38,7 +43,8 @@ Dialog {
             published: published.text,
             language: language.text,
             isbn: isbn.text,
-            description: description.text
+            description: description.text,
+            cover: stagedCover
         };
     }
 
@@ -72,6 +78,16 @@ Dialog {
         }
     }
 
+    CoverPicker {
+        id: picker
+
+        books: dialog.books
+        onChosen: (path, url) => {
+            dialog.stagedCover = path;
+            dialog.coverUrl = url;
+        }
+    }
+
     component Heading: Label {
         Layout.topMargin: 12
         color: Style.muted
@@ -100,6 +116,27 @@ Dialog {
                 text: dialog.problem
                 color: Style.danger
                 wrapMode: Text.Wrap
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 16
+
+                CoverImage {
+                    width: 96
+                    height: 144
+                    source: dialog.coverUrl
+                    title: title.text
+                    authors: ""
+                }
+
+                Button {
+                    text: qsTr("Replace Cover…")
+                    onClicked: {
+                        const first = authors.authors()[0];
+                        picker.pick(title.text, first ? (first.sortName || first.name) : "");
+                    }
+                }
             }
 
             TextField {
