@@ -7,6 +7,7 @@ scratch := justfile_directory() / "target/scratch"
 # Where `just install` puts the app (binary in bin/, launcher in share/).
 prefix := env("PREFIX", env("HOME") / ".local")
 desktop := "io.github.shaneanders.Armarium.desktop"
+icon := "share/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg"
 
 # Sample books to import for manual testing (kept outside the repo).
 books := env("ARMARIUM_SAMPLE_BOOKS", "")
@@ -24,17 +25,19 @@ build:
 run *args:
     cargo run -p armarium -- "$@"
 
-# Build a release and install it for this user, with an app launcher entry
+# Build a release and install it for this user, with an app launcher entry and icon
 install:
     cargo build --release -p armarium
     install -Dm755 target/release/armarium {{ quote(prefix / "bin/armarium") }}
     sed 's|^Exec=armarium$|Exec={{ prefix }}/bin/armarium|' app/data/{{ desktop }} \
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
+    install -Dm644 app/data/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg {{ quote(prefix / icon) }}
     @echo "Installed {{ prefix }}/bin/armarium"
 
 # Remove what `just install` added (the Library and settings are kept)
 uninstall:
-    rm -f {{ quote(prefix / "bin/armarium") }} {{ quote(prefix / "share/applications" / desktop) }}
+    rm -f {{ quote(prefix / "bin/armarium") }} {{ quote(prefix / "share/applications" / desktop) }} \
+        {{ quote(prefix / icon) }}
 
 # Run every automated test: Rust crates and the cooldown script
 test:

@@ -66,7 +66,7 @@ fn setup_actions(app: &adw::Application) {
         .activate(|app: &adw::Application, _, _| {
             let dialog = adw::AboutDialog::builder()
                 .application_name("Armarium")
-                .application_icon("accessories-dictionary")
+                .application_icon("io.github.shaneanders.Armarium")
                 .developer_name("Shane Anderson")
                 .version(env!("CARGO_PKG_VERSION"))
                 .comments("A personal library for DRM-free ebooks")
