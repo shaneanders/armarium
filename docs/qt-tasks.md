@@ -4,6 +4,8 @@ The work behind [ADR 0010](./adr/0010-qt-quick-on-linux-and-macos.md): replacing
 
 The new frontend is its own crate, `app-qt`, in the workspace next to the GTK `app`. Each slice lands on `main` as its own pull request from a worktree branch. `just install` keeps installing the GTK app until slice 11, which deletes it and switches over. Until then, `just run-qt` runs the Qt app.
 
+Already done: slice 1.
+
 ```
 1 ────────────────► 9
                    ▲
