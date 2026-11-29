@@ -37,6 +37,25 @@ install:
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
     @echo "Installed {{ prefix }}/bin/armarium"
 
+# macOS: build an unsigned Armarium.app of the Qt app in target/release, with
+# Qt and Homebrew's libraries bundled (needs Homebrew's qt, poppler, pkgconf)
+bundle-mac:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    qt="$(brew --prefix qt)"
+    QMAKE="$qt/bin/qmake" cargo build --release -p armarium-qt
+    app=target/release/Armarium.app
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+    cp target/release/armarium-qt "$app/Contents/MacOS/Armarium"
+    version="$(cargo pkgid -p armarium-qt | sed 's/.*[#@]//')"
+    sed "s/@VERSION@/$version/g" app-qt/macos/Info.plist > "$app/Contents/Info.plist"
+    "$qt/bin/macdeployqt" "$app" -qmldir=app-qt/qml
+    # macdeployqt rewrites library paths, which breaks the linker's ad-hoc
+    # signatures; Apple silicon won't run unsigned code, so sign it again.
+    codesign --force --deep --sign - "$app"
+    echo "Built $app"
+
 # Remove what `just install` added (the Library and settings are kept)
 uninstall:
     rm -f {{ quote(prefix / "bin/armarium") }} {{ quote(prefix / "share/applications" / desktop) }}

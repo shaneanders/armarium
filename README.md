@@ -41,6 +41,18 @@ just install    # installs to ~/.local, with an app launcher entry
 
 `just uninstall` removes it again; your Library and settings are kept.
 
+### macOS
+
+The Qt app (`app-qt`, see [ADR 0010](docs/adr/0010-qt-quick-on-linux-and-macos.md)) also builds on macOS 13 or later. Sending to a Kindle isn't supported there yet.
+
+```sh
+brew install rustup just qt poppler pkgconf
+rustup toolchain install
+just bundle-mac     # target/release/Armarium.app
+```
+
+The bundle carries Qt and Homebrew's libraries. It's unsigned, so the first time you open it, right-click it in Finder and choose Open. Settings and the thumbnail cache live in `~/Library/Application Support/Armarium` and `~/Library/Caches/Armarium`, and the Library in `~/Books`, as on Linux.
+
 ## Development
 
 Run `just` to list every task. The main ones:
