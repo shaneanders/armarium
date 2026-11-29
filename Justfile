@@ -26,20 +26,18 @@ run *args:
     cargo run -p armarium -- "$@"
 
 # Build a release and install it for this user, with an app launcher entry and icon
-install:
+install: && refresh-icons
     cargo build --release -p armarium
     install -Dm755 target/release/armarium {{ quote(prefix / "bin/armarium") }}
     sed 's|^Exec=armarium$|Exec={{ prefix }}/bin/armarium|' app/data/{{ desktop }} \
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
     install -Dm644 app/data/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg {{ quote(prefix / icon) }}
-    @just refresh-icons
     @echo "Installed {{ prefix }}/bin/armarium"
 
 # Remove what `just install` added (the Library and settings are kept)
-uninstall:
+uninstall: && refresh-icons
     rm -f {{ quote(prefix / "bin/armarium") }} {{ quote(prefix / "share/applications" / desktop) }} \
         {{ quote(prefix / icon) }}
-    @just refresh-icons
 
 # Tell icon theme users that the hicolor theme changed. A cache that is already
 # there is rebuilt, or GTK would keep using it and miss the change; none is
