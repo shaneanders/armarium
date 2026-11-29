@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Material
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Armarium
 
@@ -38,6 +39,45 @@ ApplicationWindow {
         id: books
 
         Component.onCompleted: load(session.library)
+        onImported: (summary, details) => {
+            importDetails.rows = JSON.parse(details);
+            toast.show(summary, importDetails.rows.length > 0 ? qsTr("Details") : "");
+        }
+        onNotice: text => toast.show(text)
+    }
+
+    FileDialog {
+        id: importFiles
+
+        title: qsTr("Import Books")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("EPUB and PDF (*.epub *.pdf)")]
+        acceptLabel: qsTr("Import")
+        onAccepted: books.importUrls(selectedFiles)
+    }
+
+    FolderDialog {
+        id: importFolder
+
+        title: qsTr("Import Folder")
+        acceptLabel: qsTr("Import")
+        onAccepted: books.importUrls([selectedFolder])
+    }
+
+    ImportDetails {
+        id: importDetails
+    }
+
+    Toast {
+        id: toast
+
+        onAction: importDetails.open()
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Open]
+        enabled: !books.importing
+        onActivated: importFiles.open()
     }
 
     Shortcut {
@@ -102,6 +142,30 @@ ApplicationWindow {
                     anchors.leftMargin: 8
                     anchors.rightMargin: 8
                     spacing: 4
+
+                    ToolButton {
+                        id: importButton
+
+                        text: qsTr("Import")
+                        enabled: !books.importing
+                        onClicked: importMenu.open()
+
+                        Menu {
+                            id: importMenu
+
+                            y: importButton.height
+
+                            MenuItem {
+                                text: qsTr("Import Files…")
+                                onTriggered: importFiles.open()
+                            }
+
+                            MenuItem {
+                                text: qsTr("Import Folder…")
+                                onTriggered: importFolder.open()
+                            }
+                        }
+                    }
 
                     ToolButton {
                         id: sortButton
@@ -210,6 +274,12 @@ ApplicationWindow {
                 }
             }
 
+            ProgressBar {
+                Layout.fillWidth: true
+                visible: books.importing
+                value: books.progress
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -243,7 +313,31 @@ ApplicationWindow {
 
                     Message {
                         title: qsTr("No Books Yet")
-                        detail: qsTr("Import EPUB or PDF files to fill your Library")
+                        detail: qsTr("Import EPUB or PDF files, or drop them here")
+
+                        Button {
+                            id: importBooks
+
+                            text: qsTr("Import Books…")
+                            leftPadding: 20
+                            rightPadding: 20
+
+                            background: Rectangle {
+                                implicitHeight: 40
+                                radius: Math.max(Style.smallRadius, 6)
+                                color: importBooks.down ? Qt.darker(Style.accent, 1.15) : Style.accent
+                            }
+
+                            contentItem: Label {
+                                text: importBooks.text
+                                color: Style.background
+                                font.weight: Font.DemiBold
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            enabled: !books.importing
+                            onClicked: importFiles.open()
+                        }
                     }
 
                     Message {
@@ -273,37 +367,57 @@ ApplicationWindow {
                 }
             }
         }
+
+        // Files and folders dropped anywhere in the window are imported.
+        DropArea {
+            anchors.fill: parent
+            enabled: !books.importing
+            onDropped: drop => {
+                if (!drop.hasUrls)
+                    return;
+                drop.accept(Qt.CopyAction);
+                books.importUrls(drop.urls);
+            }
+        }
     }
 
-    component Message: ColumnLayout {
+    // A message filling the content area, such as "No Books Yet", with
+    // optional items (a button, say) under its text.
+    component Message: Item {
+        id: message
+
         property string title
         property string detail
+        default property alias extra: slot.data
 
-        spacing: 8
+        ColumnLayout {
+            anchors.centerIn: parent
+            width: Math.min(message.width - 48, 520)
+            spacing: 8
 
-        Item {
-            Layout.fillHeight: true
-        }
+            Label {
+                Layout.fillWidth: true
+                text: message.title
+                color: Style.foreground
+                font.pixelSize: 24
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+            }
 
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: parent.title
-            color: Style.foreground
-            font.pixelSize: 24
-            font.weight: Font.DemiBold
-        }
+            Label {
+                Layout.fillWidth: true
+                text: message.detail
+                color: Style.muted
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+            }
 
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            Layout.maximumWidth: 520
-            text: parent.detail
-            color: Style.muted
-            wrapMode: Text.Wrap
-            horizontalAlignment: Text.AlignHCenter
-        }
+            Row {
+                id: slot
 
-        Item {
-            Layout.fillHeight: true
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 12
+            }
         }
     }
 

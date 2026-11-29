@@ -10,6 +10,8 @@ fn main() {
         QmlFile::from("qml/BookList.qml"),
         QmlFile::from("qml/CoverImage.qml"),
         QmlFile::from("qml/DetailsPane.qml"),
+        QmlFile::from("qml/ImportDetails.qml"),
+        QmlFile::from("qml/Toast.qml"),
         QmlFile::from("qml/Style.qml").singleton(true),
     ]))
     .qt_module("Gui")

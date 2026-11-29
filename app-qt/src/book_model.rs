@@ -15,6 +15,8 @@ use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant,
 };
 
+use crate::book_model::qobject::QList_QUrl;
+use crate::import_report;
 use crate::lines;
 use crate::profile::Dirs;
 use crate::settings;
@@ -37,6 +39,9 @@ pub mod qobject {
         type QHash_i32_QByteArray = cxx_qt_lib::QHash<cxx_qt_lib::QHashPair_i32_QByteArray>;
         include!("cxx-qt-lib/qlist.h");
         type QList_i32 = cxx_qt_lib::QList<i32>;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
+        type QList_QUrl = cxx_qt_lib::QList<cxx_qt_lib::QUrl>;
     }
 
     #[auto_cxx_name]
@@ -54,7 +59,25 @@ pub mod qobject {
         #[qproperty(QString, details, READ, NOTIFY)]
         /// Why the Library could not be read, or "".
         #[qproperty(QString, error, READ, NOTIFY)]
+        /// Whether an Import is running.
+        #[qproperty(bool, importing, READ, NOTIFY)]
+        /// How far the running Import is, from 0 to 1.
+        #[qproperty(f64, progress, READ, NOTIFY)]
         type BookModel = super::BookModelRust;
+
+        /// An Import finished: a one-line summary, and the outcome of each
+        /// file as JSON (see `import_report`).
+        #[qsignal]
+        fn imported(self: Pin<&mut BookModel>, summary: QString, details: QString);
+
+        /// Something to tell the user in passing, such as a failure.
+        #[qsignal]
+        fn notice(self: Pin<&mut BookModel>, text: QString);
+
+        /// Imports files and folders (searched for EPUBs and PDFs) on a
+        /// worker thread, then reloads.
+        #[qinvokable]
+        fn import_urls(self: Pin<&mut BookModel>, urls: &QList_QUrl);
 
         fn set_query_and_filter(self: Pin<&mut BookModel>, query: QString);
 
@@ -172,6 +195,10 @@ pub struct BookModelRust {
     selected_count: i32,
     details: QString,
     error: QString,
+    importing: bool,
+    progress: f64,
+    /// The Library's folder, which may not exist until the first Import.
+    root: PathBuf,
     shelf: Shelf,
     library: Option<Library>,
     thumbs: RefCell<Thumbs>,
@@ -192,6 +219,9 @@ impl Default for BookModelRust {
             selected_count: 0,
             details: QString::default(),
             error: QString::default(),
+            importing: false,
+            progress: 0.0,
+            root: PathBuf::new(),
             shelf: Shelf::new(sort, descending),
             library: None,
             thumbs: RefCell::default(),
@@ -200,8 +230,12 @@ impl Default for BookModelRust {
 }
 
 impl qobject::BookModel {
-    fn load(mut self: Pin<&mut Self>, root: &QString) {
-        let root = PathBuf::from(root.to_string());
+    fn load(self: Pin<&mut Self>, root: &QString) {
+        self.open(PathBuf::from(root.to_string()));
+    }
+
+    fn open(mut self: Pin<&mut Self>, root: PathBuf) {
+        self.as_mut().rust_mut().root = root.clone();
         let result = Library::open(&root).and_then(|library| {
             let books = library.books()?;
             Ok((library, books))
@@ -217,6 +251,61 @@ impl qobject::BookModel {
         self.as_mut().rust_mut().library = library;
         self.as_mut().set_error_text(&error);
         self.as_mut().reshelve(|shelf| shelf.set_books(books));
+    }
+
+    fn import_urls(mut self: Pin<&mut Self>, urls: &QList_QUrl) {
+        let paths: Vec<PathBuf> = urls
+            .iter()
+            .filter_map(|url| url.to_local_file())
+            .map(|path| PathBuf::from(path.to_string()))
+            .collect();
+        if paths.is_empty() {
+            return;
+        }
+        if self.importing {
+            self.notice(QString::from("An import is already running"));
+            return;
+        }
+        self.as_mut().set_importing(true);
+        self.as_mut().set_progress_value(0.0);
+        let root = self.root.clone();
+        let thread = self.qt_thread();
+        std::thread::spawn(move || {
+            let progress_thread = thread.clone();
+            let result = Library::open(&root).and_then(|mut library| {
+                library.import(&paths, |p| {
+                    let fraction = p.done as f64 / p.total.max(1) as f64;
+                    let _ = progress_thread.queue(move |model| model.set_progress_value(fraction));
+                })
+            });
+            let _ = thread.queue(move |mut model| {
+                model.as_mut().set_importing(false);
+                // The Import may have created the Library, so open it again.
+                let root = model.root.clone();
+                model.as_mut().open(root);
+                match result {
+                    Ok(report) => model.imported(
+                        QString::from(import_report::summary(&report).as_str()),
+                        QString::from(import_report::details_json(&report).as_str()),
+                    ),
+                    Err(e) => model.notice(QString::from(format!("Import failed: {e}").as_str())),
+                }
+            });
+        });
+    }
+
+    fn set_importing(mut self: Pin<&mut Self>, importing: bool) {
+        if importing != self.importing {
+            self.as_mut().rust_mut().importing = importing;
+            self.importing_changed();
+        }
+    }
+
+    fn set_progress_value(mut self: Pin<&mut Self>, progress: f64) {
+        if progress != self.progress {
+            self.as_mut().rust_mut().progress = progress;
+            self.progress_changed();
+        }
     }
 
     fn set_query_and_filter(mut self: Pin<&mut Self>, query: QString) {

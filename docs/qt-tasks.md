@@ -4,7 +4,7 @@ The work behind [ADR 0010](./adr/0010-qt-quick-on-linux-and-macos.md): replacing
 
 The new frontend is its own crate, `app-qt`, in the workspace next to the GTK `app`. Each slice lands on `main` as its own pull request from a worktree branch. `just install` keeps installing the GTK app until slice 11, which deletes it and switches over. Until then, `just run-qt` runs the Qt app.
 
-Already done: slices 2 and 3. Try the Qt app on the scratch Library with `just scratch-qt`.
+Already done: slices 2 to 4. Try the Qt app on the scratch Library with `just scratch-qt`.
 
 ```
 1 ────────────────► 9
@@ -56,7 +56,7 @@ Already done: slices 2 and 3. Try the Qt app on the scratch Library with `just s
 
 ## 4. Import
 
-- Import files or whole folders through the system file dialogs, run in the background with progress, ending in the same summary as the GTK app (imported, skipped duplicates, merged Formats, failures with reasons).
+- Import files or whole folders through the system file dialogs (Qt Quick Dialogs, so the platform's own dialog), or by dropping them on the window, run in the background with progress, ending in the same summary as the GTK app (imported, skipped duplicates, merged Formats, failures with reasons). The folder dialog picks one folder at a time.
 
 **Done when** importing a folder of mixed EPUBs and PDFs gives the same Library and summary as the GTK app does for the same folder.
 
