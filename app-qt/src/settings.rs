@@ -56,7 +56,6 @@ impl Settings {
         self.string("library").map(PathBuf::from)
     }
 
-    #[allow(dead_code, reason = "Preferences arrive in a later slice")]
     pub fn set_library(&mut self, path: &Path) {
         self.set_string("library", &path.to_string_lossy());
     }

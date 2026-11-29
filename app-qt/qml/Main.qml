@@ -131,6 +131,21 @@ ApplicationWindow {
         id: confirm
     }
 
+    PreferencesDialog {
+        id: preferences
+
+        books: books
+    }
+
+    AboutDialog {
+        id: about
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Preferences, "Ctrl+,"]
+        onActivated: preferences.open()
+    }
+
     MergeDialog {
         id: mergeDialog
 
@@ -414,6 +429,31 @@ ApplicationWindow {
                         checked: session.view === "list"
                         ButtonGroup.group: viewGroup
                         onClicked: session.view = "list"
+                    }
+
+                    ToolButton {
+                        id: menuButton
+
+                        text: "☰"
+                        onClicked: mainMenu.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Main Menu")
+
+                        Menu {
+                            id: mainMenu
+
+                            y: menuButton.height
+
+                            MenuItem {
+                                text: qsTr("Preferences")
+                                onTriggered: preferences.open()
+                            }
+
+                            MenuItem {
+                                text: qsTr("About Armarium")
+                                onTriggered: about.open()
+                            }
+                        }
                     }
                 }
             }

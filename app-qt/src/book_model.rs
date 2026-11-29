@@ -74,7 +74,14 @@ pub mod qobject {
         #[qproperty(f64, progress, READ, NOTIFY)]
         /// Whether Metadata is being saved to several Books.
         #[qproperty(bool, editing, READ, NOTIFY)]
+        /// The Library's folder.
+        #[qproperty(QString, location, READ, NOTIFY)]
         type BookModel = super::BookModelRust;
+
+        /// Opens the Library in the folder at `url` (an empty one if it has
+        /// none yet) and remembers it; returns why not, or "".
+        #[qinvokable]
+        fn switch_library(self: Pin<&mut BookModel>, url: &QUrl) -> QString;
 
         /// A bulk Metadata edit finished; `error` is "" if it went well.
         #[qsignal]
@@ -316,6 +323,7 @@ pub struct BookModelRust {
     importing: bool,
     progress: f64,
     editing: bool,
+    location: QString,
     /// The Library's folder, which may not exist until the first Import.
     root: PathBuf,
     shelf: Shelf,
@@ -343,6 +351,7 @@ impl Default for BookModelRust {
             importing: false,
             progress: 0.0,
             editing: false,
+            location: QString::default(),
             root: PathBuf::new(),
             shelf: Shelf::new(sort, descending),
             library: None,
@@ -358,6 +367,11 @@ impl qobject::BookModel {
 
     fn open(mut self: Pin<&mut Self>, root: PathBuf) {
         self.as_mut().rust_mut().root = root.clone();
+        let location = QString::from(root.to_string_lossy().as_ref());
+        if location != self.location {
+            self.as_mut().rust_mut().location = location;
+            self.as_mut().location_changed();
+        }
         let result = Library::open(&root).and_then(|library| {
             let books = library.books()?;
             Ok((library, books))
@@ -418,6 +432,23 @@ impl qobject::BookModel {
                 }
             });
         });
+    }
+
+    fn switch_library(mut self: Pin<&mut Self>, url: &QUrl) -> QString {
+        if self.importing {
+            return QString::from("Wait for the import to finish");
+        }
+        if self.editing {
+            return QString::from("Wait for the Metadata to be saved");
+        }
+        let Some(path) = url.to_local_file().map(|p| PathBuf::from(p.to_string())) else {
+            return QString::from("Choose a folder on this computer");
+        };
+        settings::shared().set_library(&path);
+        // Ids from the old Library mean nothing in the new one.
+        self.as_mut().rust_mut().shelf.clear_selection();
+        self.open(path);
+        QString::default()
     }
 
     fn edit_form(&self) -> QString {
