@@ -1,22 +1,20 @@
 # Agent instructions
 
-## Work in a worktree
+## Work on a branch
 
-Do all work in a git worktree, never in the main checkout. Before your first edit, create a worktree on a new branch (or switch into an existing one for the task) and make every change, build and commit there.
+Work in the main checkout; there is one task in progress at a time. Before your first edit, create a branch for the task from an up-to-date `main` (or switch to the task's existing branch) and make every change, build and commit there.
 
 ```sh
 git fetch origin
-git worktree add .claude/worktrees/<name> -b worktree-<name> origin/main
+git switch -c <name> origin/main
 ```
 
-- Changes reach `main` through a pull request from the worktree's branch, except small fixes (see below).
-- Commit your work in the worktree before finishing, so it survives the worktree being removed.
-- Don't use `git stash`: the stash is shared by every worktree, so another session can pop your changes. Set work aside with a temporary commit instead.
-- Read-only tasks (answering questions, searching, reviewing) can run in place.
+- Changes reach `main` through a pull request from the branch, except small fixes (see below).
+- Read-only tasks (answering questions, searching, reviewing) need no branch.
 
 ## Ship through CodeRabbit
 
-A **small fix** changes no code behaviour: README and other docs, comments, typos, formatting. Commit it in the worktree and push it straight to `main` (`git push origin HEAD:main`), with no pull request or review.
+A **small fix** changes no code behaviour: README and other docs, comments, typos, formatting. Commit it and push it straight to `main` (`git push origin HEAD:main`), with no pull request or review.
 
 Every other change is done when its pull request has passed CodeRabbit review, not when the commit lands. Once the work is committed, carry it through without waiting to be asked:
 
