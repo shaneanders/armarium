@@ -78,6 +78,28 @@ impl Settings {
         self.save();
     }
 
+    /// Which Books the list shows: a [`ReadFilter::as_str`] name.
+    ///
+    /// [`ReadFilter::as_str`]: armarium_core::model::ReadFilter::as_str
+    pub fn read_filter(&self) -> Option<String> {
+        self.file.string(GROUP, "show").ok().map(String::from)
+    }
+
+    pub fn set_read_filter(&self, filter: &str) {
+        self.file.set_string(GROUP, "show", filter);
+        self.save();
+    }
+
+    /// Whether Read Books show a tick on their Covers. Off by default.
+    pub fn show_read_tick(&self) -> bool {
+        self.file.boolean(GROUP, "show-read-tick").unwrap_or(false)
+    }
+
+    pub fn set_show_read_tick(&self, show: bool) {
+        self.file.set_boolean(GROUP, "show-read-tick", show);
+        self.save();
+    }
+
     fn save(&self) {
         let result = self
             .path

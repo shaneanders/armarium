@@ -402,6 +402,7 @@ mod tests {
             date_added: 0,
             path: String::new(),
             cover: None,
+            read: false,
             formats: Vec::new(),
         }
     }

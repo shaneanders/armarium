@@ -37,6 +37,20 @@
   color: var(--success-fg-color);
 }
 
+/* Bottom-left of a Cover while the Book is Read, if Preferences show it. */
+.read-tick {
+  margin: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+/* The Sort button while the list shows only Read or only Unread Books. */
+menubutton.filtering > button {
+  color: var(--accent-color);
+}
+
 /* Clear of the Cover's own margin in the list. */
 .list-cover-tick {
   margin: 4px 1px;

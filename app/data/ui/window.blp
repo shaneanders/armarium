@@ -21,10 +21,10 @@ template $ArmariumWindow: Adw.ApplicationWindow {
         }
 
         [start]
-        Gtk.MenuButton {
+        Gtk.MenuButton sort_button {
           icon-name: "view-sort-descending-symbolic";
           menu-model: sort_menu;
-          tooltip-text: _("Sort");
+          tooltip-text: _("Sort and Filter");
         }
 
         [start]
@@ -126,7 +126,7 @@ template $ArmariumWindow: Adw.ApplicationWindow {
               Gtk.StackPage {
                 name: "no-results";
 
-                child: Adw.StatusPage {
+                child: Adw.StatusPage no_results {
                   icon-name: "system-search-symbolic";
                   title: _("No Results");
                   description: _("Try a different search");
@@ -241,6 +241,28 @@ menu sort_menu {
       label: _("D_escending");
       action: "win.sort-order";
       target: "descending";
+    }
+  }
+
+  section {
+    label: _("Show");
+
+    item {
+      label: _("All _Books");
+      action: "win.read-filter";
+      target: "all";
+    }
+
+    item {
+      label: _("_Unread");
+      action: "win.read-filter";
+      target: "unread";
+    }
+
+    item {
+      label: _("_Read");
+      action: "win.read-filter";
+      target: "read";
     }
   }
 }

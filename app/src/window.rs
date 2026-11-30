@@ -14,7 +14,9 @@ use adw::subclass::prelude::*;
 use armarium_core::Library;
 use armarium_core::device::{Device, SendOutcome, SendReport, Stage};
 use armarium_core::import::{ImportReport, Outcome};
-use armarium_core::model::{Book, BookId, Format, FormatKind, Metadata, MetadataEdit, SortKey};
+use armarium_core::model::{
+    Book, BookId, Format, FormatKind, Metadata, MetadataEdit, ReadFilter, SortKey,
+};
 use armarium_core::suggest::Suggestions;
 use gtk::{gdk, gio, glib};
 
@@ -35,6 +37,8 @@ const DEFAULT_COVER_WIDTH: i32 = 160;
 /// Cover widths Ctrl+scroll and Ctrl+± step through.
 const COVER_WIDTHS: std::ops::RangeInclusive<i32> = 96..=320;
 const COVER_WIDTH_STEP: i32 = 32;
+/// Under "No Unread Books" or "No Read Books".
+const SHOW_ALL_HINT: &str = "Choose All Books from the Sort and Filter menu to see the rest";
 
 mod imp {
     use super::*;
@@ -54,6 +58,10 @@ mod imp {
         pub device_eject: TemplateChild<gtk::Button>,
         #[template_child]
         pub search_entry: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub sort_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub no_results: TemplateChild<adw::StatusPage>,
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -78,6 +86,8 @@ mod imp {
         pub sort_columns: RefCell<Vec<(SortKey, gtk::ColumnViewColumn)>>,
         /// The key the views are sorted by.
         pub sort_key: Cell<Option<SortKey>>,
+        /// Which Books the views show by whether they are Read.
+        pub read_filter: Cell<ReadFilter>,
         pub thumbnails: RefCell<Option<Rc<Thumbnails>>>,
         pub cover_width: Cell<i32>,
         pub grid_factory: OnceCell<gtk::SignalListItemFactory>,
@@ -154,6 +164,10 @@ mod imp {
             klass.install_action("win.merge", None, |win, _, _| win.merge_selected());
             klass.install_action("win.eject-device", None, |win, _, _| win.eject_device());
             klass.install_action("win.send-to-device", None, |win, _, _| win.send_selected());
+            klass.install_action("win.mark-read", None, |win, _, _| win.mark_selected(true));
+            klass.install_action("win.mark-unread", None, |win, _, _| {
+                win.mark_selected(false)
+            });
             klass.install_action(
                 "win.delete-format",
                 Some(glib::VariantTy::STRING),
@@ -192,6 +206,7 @@ mod imp {
             obj.setup_grid();
             obj.setup_list();
             obj.setup_search();
+            obj.setup_read_filter();
             obj.setup_drop();
             obj.open_library(obj.library_root());
             obj.watch_devices();
@@ -241,12 +256,19 @@ impl Window {
     fn setup_models(&self) {
         let imp = self.imp();
         let store = gio::ListStore::new::<BookObject>();
-        let entry = imp.search_entry.get();
-        let filter = gtk::CustomFilter::new(move |item| {
-            let query = entry.text();
-            item.downcast_ref::<BookObject>()
-                .is_some_and(|book| book.matches(&query))
-        });
+        let filter = gtk::CustomFilter::new(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or]
+            false,
+            move |item| {
+                let imp = win.imp();
+                let query = imp.search_entry.text();
+                let shown = imp.read_filter.get();
+                item.downcast_ref::<BookObject>()
+                    .is_some_and(|obj| shown.matches(&obj.book()) && obj.matches(&query))
+            }
+        ));
         let filtered = gtk::FilterListModel::new(Some(store.clone()), Some(filter.clone()));
         filtered.connect_items_changed(glib::clone!(
             #[weak(rename_to = win)]
@@ -326,6 +348,9 @@ impl Window {
         // A Send, Import or bulk edit in progress reads the Books' files.
         let busy = imp.sending.get() || imp.importing.get() || imp.editing.get();
         self.action_set_enabled("win.merge", count > 1 && !busy);
+        for action in ["win.mark-read", "win.mark-unread"] {
+            self.action_set_enabled(action, count > 0 && !busy);
+        }
         let connected = imp.device.borrow().is_some();
         imp.details.set_can_send(connected && count > 0);
         self.action_set_enabled("win.send-to-device", connected && count > 0 && !busy);
@@ -347,6 +372,7 @@ impl Window {
                 let tile = BookTile::new();
                 tile.set_cover_width(win.imp().cover_width.get());
                 tile.bind_on_device(item);
+                tile.bind_read_tick(item);
                 win.attach_context_menu(tile.upcast_ref(), item);
                 item.set_child(Some(&tile));
             }
@@ -569,10 +595,65 @@ impl Window {
                 if let Some(filter) = win.imp().filter.borrow().as_ref() {
                     filter.changed(gtk::FilterChange::Different);
                 }
+                // The "No Results" text depends on the search too.
+                win.update_page();
             }
         ));
         imp.search_entry
             .connect_stop_search(|entry| entry.set_text(""));
+    }
+
+    /// The Sort button's `win.read-filter` chooses which Books the views
+    /// show, which settings remember. It starts at All Books.
+    fn setup_read_filter(&self) {
+        let initial = self
+            .settings()
+            .read_filter()
+            .and_then(|s| ReadFilter::parse(&s))
+            .unwrap_or_default();
+        let action = gio::SimpleAction::new_stateful(
+            "read-filter",
+            Some(glib::VariantTy::STRING),
+            &initial.as_str().to_variant(),
+        );
+        action.connect_change_state(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |action, state| {
+                if let Some(filter) = state
+                    .and_then(|v| v.get::<String>())
+                    .and_then(|s| ReadFilter::parse(&s))
+                {
+                    action.set_state(&filter.as_str().to_variant());
+                    win.settings().set_read_filter(filter.as_str());
+                    win.set_read_filter(filter);
+                }
+            }
+        ));
+        self.add_action(&action);
+        self.set_read_filter(initial);
+    }
+
+    /// Shows only the Books `filter` lets through and marks the Sort button
+    /// and search entry while it hides some.
+    fn set_read_filter(&self, filter: ReadFilter) {
+        let imp = self.imp();
+        imp.read_filter.set(filter);
+        let placeholder = match filter {
+            ReadFilter::All => "Search title, author or series",
+            ReadFilter::Unread => "Search unread books",
+            ReadFilter::Read => "Search read books",
+        };
+        imp.search_entry.set_placeholder_text(Some(placeholder));
+        if filter == ReadFilter::All {
+            imp.sort_button.remove_css_class("filtering");
+        } else {
+            imp.sort_button.add_css_class("filtering");
+        }
+        if let Some(f) = imp.filter.borrow().as_ref() {
+            f.changed(gtk::FilterChange::Different);
+        }
+        self.update_page();
     }
 
     fn setup_drop(&self) {
@@ -649,13 +730,30 @@ impl Window {
         let shown = imp.filtered.borrow().as_ref().map_or(0, |f| f.n_items());
         let page = match (total, shown) {
             (0, _) => "empty",
-            (_, 0) => "no-results",
+            (_, 0) => {
+                self.update_no_results();
+                "no-results"
+            }
             _ => &imp
                 .view_toggle
                 .active_name()
                 .unwrap_or_else(|| "grid".into()),
         };
         imp.stack.set_visible_child_name(page);
+    }
+
+    /// Names what is missing: only Read or only Unread Books when that
+    /// filter alone hides everything, else the search.
+    fn update_no_results(&self) {
+        let imp = self.imp();
+        let searching = !imp.search_entry.text().is_empty();
+        let (title, description) = match imp.read_filter.get() {
+            ReadFilter::Unread if !searching => ("No Unread Books", SHOW_ALL_HINT),
+            ReadFilter::Read if !searching => ("No Read Books", SHOW_ALL_HINT),
+            _ => ("No Results", "Try a different search"),
+        };
+        imp.no_results.set_title(title);
+        imp.no_results.set_description(Some(description));
     }
 
     fn toast(&self, title: &str) {
@@ -1009,6 +1107,22 @@ impl Window {
             );
             menu.append_section(None, &edit);
         }
+        if !books.is_empty() {
+            let mark = gio::Menu::new();
+            let any_read = books.iter().any(|obj| obj.book().read);
+            let any_unread = books.iter().any(|obj| !obj.book().read);
+            let label = |state: &str| match books.len() {
+                1 => format!("Mark as {state}"),
+                n => format!("Mark {n} Books as {state}"),
+            };
+            if any_unread {
+                mark.append(Some(&label("Read")), Some("win.mark-read"));
+            }
+            if any_read {
+                mark.append(Some(&label("Unread")), Some("win.mark-unread"));
+            }
+            menu.append_section(None, &mark);
+        }
         if self.imp().device.borrow().is_some() {
             let send = gio::Menu::new();
             let label = match books.len() {
@@ -1078,8 +1192,24 @@ impl Window {
             )
             .build();
         group.add(&location);
+        let read_tick = adw::SwitchRow::builder()
+            .title("Show Read Tick")
+            .subtitle("Mark Read books with a tick in the corner of their covers")
+            .active(self.settings().show_read_tick())
+            .build();
+        read_tick.connect_active_notify(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |row| {
+                win.settings().set_show_read_tick(row.is_active());
+                win.update_ticks();
+            }
+        ));
+        let covers = adw::PreferencesGroup::builder().title("Covers").build();
+        covers.add(&read_tick);
         let page = adw::PreferencesPage::new();
         page.add(&group);
+        page.add(&covers);
         let dialog = adw::PreferencesDialog::new();
         dialog.add(&page);
         change.connect_clicked(glib::clone!(
@@ -1309,12 +1439,35 @@ impl Window {
         self.update_selection();
     }
 
+    /// Shows each Book's On Kindle and Read ticks.
     fn update_ticks(&self) {
         let on_device = self.imp().on_device.borrow();
+        let show_read = self.settings().show_read_tick();
         for obj in self.store().iter::<BookObject>().flatten() {
-            let id = obj.book().id;
+            let (id, read) = {
+                let book = obj.book();
+                (book.id, book.read)
+            };
             obj.set_on_device(on_device.contains(&id));
+            obj.set_read_tick(show_read && read);
         }
+    }
+
+    /// Marks the selected Books Read or Unread, then reloads, so a filter
+    /// that no longer lets them through hides them.
+    fn mark_selected(&self, read: bool) {
+        let ids: Vec<BookId> = self
+            .selected_books()
+            .iter()
+            .map(|obj| obj.book().id)
+            .collect();
+        if ids.is_empty() {
+            return;
+        }
+        if let Some(Err(e)) = self.with_library_mut(|lib| lib.set_read(&ids, read)) {
+            self.toast(&format!("Could not mark the books: {e}"));
+        }
+        self.reload();
     }
 
     /// Ejects the Device so it can be unplugged. The Kindle only looks for

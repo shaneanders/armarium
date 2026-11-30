@@ -196,6 +196,8 @@ pub struct Book {
     pub path: String,
     /// `None` when the Book has no `cover.jpg` and shows a placeholder.
     pub cover: Option<CoverSource>,
+    /// Whether the user has marked the Book Read. Not part of its Metadata.
+    pub read: bool,
     pub formats: Vec<Format>,
 }
 
@@ -271,6 +273,40 @@ impl SortKey {
     /// Date added, A to Z for the rest.
     pub fn starts_descending(self) -> bool {
         self == SortKey::DateAdded
+    }
+}
+
+/// Which Books the Book list shows by whether they are Read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReadFilter {
+    #[default]
+    All,
+    Unread,
+    Read,
+}
+
+impl ReadFilter {
+    pub const ALL: [ReadFilter; 3] = [ReadFilter::All, ReadFilter::Unread, ReadFilter::Read];
+
+    /// Stable name, used in settings and action states.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ReadFilter::All => "all",
+            ReadFilter::Unread => "unread",
+            ReadFilter::Read => "read",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<ReadFilter> {
+        ReadFilter::ALL.into_iter().find(|f| f.as_str() == s)
+    }
+
+    pub fn matches(self, book: &Book) -> bool {
+        match self {
+            ReadFilter::All => true,
+            ReadFilter::Unread => !book.read,
+            ReadFilter::Read => book.read,
+        }
     }
 }
 
@@ -357,6 +393,7 @@ mod tests {
             date_added: 0,
             path: String::new(),
             cover: None,
+            read: false,
             formats: Vec::new(),
         };
         let text = book.search_text();
@@ -376,6 +413,27 @@ mod tests {
         assert_eq!(SortKey::parse("size"), None);
     }
 
+    #[test]
+    fn read_filter_names_round_trip_and_match_by_read() {
+        for filter in ReadFilter::ALL {
+            assert_eq!(ReadFilter::parse(filter.as_str()), Some(filter));
+        }
+        assert_eq!(ReadFilter::parse("finished"), None);
+        let mut book = Book {
+            id: BookId(1),
+            metadata: Metadata::default(),
+            date_added: 0,
+            path: String::new(),
+            cover: None,
+            read: false,
+            formats: Vec::new(),
+        };
+        let shown = |book: &Book| ReadFilter::ALL.map(|f| f.matches(book));
+        assert_eq!(shown(&book), [true, true, false]);
+        book.read = true;
+        assert_eq!(shown(&book), [true, false, true]);
+    }
+
     fn book(id: i64, title: &str, author: &str) -> Book {
         Book {
             id: BookId(id),
@@ -387,6 +445,7 @@ mod tests {
             date_added: 0,
             path: String::new(),
             cover: None,
+            read: false,
             formats: Vec::new(),
         }
     }
