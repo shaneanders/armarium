@@ -1453,6 +1453,33 @@ impl Window {
         }
     }
 
+    /// Refilters after Books at and after `position` may have stopped
+    /// matching. A hidden Book may hold the view's keyboard focus (a
+    /// right-click puts it there), and GTK would move that focus to the first
+    /// Book and scroll up to it, so focus goes to whichever Book now sits at
+    /// `position` instead, which is already in view.
+    fn refilter_keeping_place(&self, position: u32) {
+        let imp = self.imp();
+        GtkWindowExt::set_focus(self, gtk::Widget::NONE);
+        if let Some(filter) = imp.filter.borrow().as_ref() {
+            filter.changed(gtk::FilterChange::Different);
+        }
+        let shown = self.selection().n_items();
+        if shown == 0 {
+            return;
+        }
+        let position = position.min(shown - 1);
+        if imp.view_toggle.active_name().as_deref() == Some("list") {
+            imp.column_view
+                .scroll_to(position, None, gtk::ListScrollFlags::FOCUS, None);
+            imp.column_view.grab_focus();
+        } else {
+            imp.grid_view
+                .scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+            imp.grid_view.grab_focus();
+        }
+    }
+
     /// Marks the selected Books Read or Unread. Their objects are updated in
     /// place rather than reloaded, so the views keep their scroll position;
     /// a filter that no longer lets them through hides them.
@@ -1462,6 +1489,7 @@ impl Window {
         if ids.is_empty() {
             return;
         }
+        let first = self.selection().selection().minimum();
         match self.with_library_mut(|lib| lib.set_read(&ids, read)) {
             Some(Ok(())) => {}
             Some(Err(e)) => {
@@ -1474,10 +1502,8 @@ impl Window {
             obj.set_read(read);
         }
         self.update_ticks();
-        if self.imp().read_filter.get() != ReadFilter::All
-            && let Some(filter) = self.imp().filter.borrow().as_ref()
-        {
-            filter.changed(gtk::FilterChange::Different);
+        if self.imp().read_filter.get() != ReadFilter::All {
+            self.refilter_keeping_place(first);
         }
         self.update_selection();
         self.update_page();
