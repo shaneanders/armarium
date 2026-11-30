@@ -746,7 +746,7 @@ impl Window {
     /// filter alone hides everything, else the search.
     fn update_no_results(&self) {
         let imp = self.imp();
-        let searching = !imp.search_entry.text().is_empty();
+        let searching = !imp.search_entry.text().trim().is_empty();
         let (title, description) = match imp.read_filter.get() {
             ReadFilter::Unread if !searching => ("No Unread Books", SHOW_ALL_HINT),
             ReadFilter::Read if !searching => ("No Read Books", SHOW_ALL_HINT),
