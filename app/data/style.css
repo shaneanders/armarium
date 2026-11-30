@@ -37,7 +37,7 @@
   color: var(--success-fg-color);
 }
 
-/* Bottom-left of a Cover while the Book is Read, if Preferences show it. */
+/* Bottom-left of a Cover while the Book is Read, unless Preferences hide it. */
 .read-tick {
   margin: 6px;
   padding: 4px;

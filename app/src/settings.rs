@@ -90,9 +90,9 @@ impl Settings {
         self.save();
     }
 
-    /// Whether Read Books show a tick on their Covers. Off by default.
+    /// Whether Read Books show a tick on their Covers. On by default.
     pub fn show_read_tick(&self) -> bool {
-        self.file.boolean(GROUP, "show-read-tick").unwrap_or(false)
+        self.file.boolean(GROUP, "show-read-tick").unwrap_or(true)
     }
 
     pub fn set_show_read_tick(&self, show: bool) {
