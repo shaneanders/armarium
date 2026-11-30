@@ -653,6 +653,7 @@ impl Window {
         if let Some(f) = imp.filter.borrow().as_ref() {
             f.changed(gtk::FilterChange::Different);
         }
+        self.update_ticks();
         self.update_page();
     }
 
@@ -1439,10 +1440,12 @@ impl Window {
         self.update_selection();
     }
 
-    /// Shows each Book's On Kindle and Read ticks.
+    /// Shows each Book's On Kindle and Read ticks. The Read tick is left
+    /// off while only Read Books are shown, since it would be on every one.
     fn update_ticks(&self) {
         let on_device = self.imp().on_device.borrow();
-        let show_read = self.settings().show_read_tick();
+        let show_read =
+            self.settings().show_read_tick() && self.imp().read_filter.get() != ReadFilter::Read;
         for obj in self.store().iter::<BookObject>().flatten() {
             let (id, read) = {
                 let book = obj.book();
