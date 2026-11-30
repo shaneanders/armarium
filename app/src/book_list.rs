@@ -128,10 +128,19 @@ fn cover_column(
             .css_classes(["device-tick", "list-cover-tick"])
             .build();
         book_object::bind_on_device(cell.upcast_ref(), &tick);
+        let read_tick = gtk::Image::builder()
+            .icon_name("object-select-symbolic")
+            .tooltip_text("Read")
+            .halign(gtk::Align::Start)
+            .valign(gtk::Align::End)
+            .css_classes(["read-tick", "list-cover-tick"])
+            .build();
+        book_object::bind_read_tick(cell.upcast_ref(), &read_tick);
         let overlay = gtk::Overlay::builder()
             .child(&picture)
             .halign(gtk::Align::Center)
             .build();
+        overlay.add_overlay(&read_tick);
         overlay.add_overlay(&tick);
         setup(overlay.upcast_ref(), cell);
         cell.set_child(Some(&overlay));

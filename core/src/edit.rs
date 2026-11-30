@@ -126,6 +126,18 @@ impl Library {
         Ok(())
     }
 
+    /// Marks each of `ids` Read or Unread: all of them, or none if one is
+    /// missing.
+    pub fn set_read(&mut self, ids: &[BookId], read: bool) -> Result<()> {
+        for &id in ids {
+            self.existing_book(id)?;
+        }
+        if let Some(db) = &self.db {
+            db.set_read(ids, read)?;
+        }
+        Ok(())
+    }
+
     /// Moves each Book's folder to the Trash and forgets the Book. Stops at
     /// the first failure; Books before it stay deleted.
     pub fn delete_books(&mut self, ids: &[BookId]) -> Result<()> {
@@ -303,6 +315,34 @@ mod tests {
         metadata.authors = vec![Author::new(" ")];
         let updated = s.library.update_metadata(book.id, metadata).unwrap();
         assert_eq!(updated.metadata.authors, vec![Author::new("Unknown")]);
+    }
+
+    #[test]
+    fn set_read_marks_books_and_leaves_files_alone() {
+        let (mut s, book) = setup();
+        let emma = add_emma(&mut s);
+        assert!(!book.read && !emma.read);
+
+        s.library.set_read(&[book.id, emma.id], true).unwrap();
+
+        let dune = s.library.book(book.id).unwrap().unwrap();
+        assert!(dune.read);
+        assert_eq!(dune.path, book.path);
+        assert_eq!(dune.metadata, book.metadata);
+        assert!(s.library.book(emma.id).unwrap().unwrap().read);
+
+        s.library.set_read(&[emma.id], false).unwrap();
+        assert!(!s.library.book(emma.id).unwrap().unwrap().read);
+    }
+
+    #[test]
+    fn set_read_with_a_missing_book_changes_nothing() {
+        let (mut s, book) = setup();
+        assert!(matches!(
+            s.library.set_read(&[book.id, BookId(999)], true),
+            Err(Error::Invalid(_))
+        ));
+        assert!(!s.library.book(book.id).unwrap().unwrap().read);
     }
 
     /// Imports a second Book, "Emma" by Jane Austen, as an EPUB.

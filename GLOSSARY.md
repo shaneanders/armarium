@@ -20,6 +20,10 @@ _Avoid_: File, edition, copy
 The descriptive facts about a Book (title, authors, series, etc.) as recorded by the Library, which may differ from what is embedded inside its Formats.
 _Avoid_: Tags, info, properties
 
+**Read**:
+Whether the user has marked a Book as finished. Every Book starts Unread, and only the user changes it; opening a Format in the Reader does not. It belongs to the Book, not to its Formats, and is not Metadata. A Book made by a Merge is Read if any of the merged Books was.
+_Avoid_: Finished, done, completed, seen
+
 **Series**:
 A named sequence that a Book may belong to, at a Number in Series. A Book belongs to at most one Series.
 _Avoid_: Collection, saga, cycle

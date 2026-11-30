@@ -1,5 +1,6 @@
 //! One Book in the cover grid: Cover (or a title/author placeholder), title
-//! and authors, and a tick while it is on the connected Device.
+//! and authors, a tick while it is on the connected Device, and another
+//! while it is Read and Preferences show it.
 
 use std::cell::Cell;
 use std::path::PathBuf;
@@ -25,6 +26,8 @@ mod imp {
         pub picture: TemplateChild<gtk::Picture>,
         #[template_child]
         pub device_tick: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub read_tick: TemplateChild<gtk::Image>,
         #[template_child]
         pub placeholder: TemplateChild<gtk::Box>,
         #[template_child]
@@ -87,6 +90,11 @@ impl BookTile {
     /// Ticks the Cover while the Book at `item` is on the connected Device.
     pub fn bind_on_device(&self, item: &gtk::ListItem) {
         book_object::bind_on_device(item, &*self.imp().device_tick);
+    }
+
+    /// Ticks the Cover while the Book at `item` shows its Read tick.
+    pub fn bind_read_tick(&self, item: &gtk::ListItem) {
+        book_object::bind_read_tick(item, &*self.imp().read_tick);
     }
 
     pub fn bind(&self, book: &Book, cover: Option<PathBuf>, thumbnails: &Rc<Thumbnails>) {

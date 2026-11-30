@@ -20,6 +20,10 @@ mod imp {
         /// Whether the connected Device has a copy.
         #[property(get, set)]
         pub on_device: Cell<bool>,
+        /// Whether the Read tick shows: the Book is Read and Preferences
+        /// show the tick.
+        #[property(get, set)]
+        pub read_tick: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -51,6 +55,13 @@ impl BookObject {
         })
     }
 
+    /// Records that the Book is now Read or Unread, after the Library has.
+    pub fn set_read(&self, read: bool) {
+        if let Some(book) = self.imp().book.borrow_mut().as_mut() {
+            book.read = read;
+        }
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         model::search_matches(&self.imp().search_text.borrow(), query)
     }
@@ -65,8 +76,17 @@ impl BookObject {
 
 /// Shows `widget` only while the Book at `item` is on the connected Device.
 pub fn bind_on_device(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>) {
+    bind_visible(item, "on-device", widget);
+}
+
+/// Shows `widget` only while the Book at `item` shows its Read tick.
+pub fn bind_read_tick(item: &gtk::ListItem, widget: &impl IsA<gtk::Widget>) {
+    bind_visible(item, "read-tick", widget);
+}
+
+fn bind_visible(item: &gtk::ListItem, property: &str, widget: &impl IsA<gtk::Widget>) {
     item.property_expression("item")
-        .chain_property::<BookObject>("on-device")
+        .chain_property::<BookObject>(property)
         .bind(
             widget.upcast_ref::<gtk::Widget>(),
             "visible",

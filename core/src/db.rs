@@ -81,6 +81,10 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE books_new RENAME TO books;
     CREATE INDEX books_match_key ON books (match_key);
     ",
+    // 3: whether the user has marked the Book Read.
+    "
+    ALTER TABLE books ADD COLUMN read INTEGER NOT NULL DEFAULT 0;
+    ",
 ];
 
 pub struct Database {
@@ -152,6 +156,18 @@ impl Database {
         Ok(())
     }
 
+    /// Marks each of `ids` Read or Unread, all or none.
+    pub fn set_read(&self, ids: &[BookId], read: bool) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for id in ids {
+            tx.execute(
+                "UPDATE books SET read = ?1 WHERE id = ?2",
+                params![read, id.0],
+            )?;
+        }
+        tx.commit()
+    }
+
     /// Replaces a Book's Metadata. Author sort names given here overwrite the
     /// stored ones, since they come from the user.
     pub fn update_metadata(&self, id: BookId, metadata: &Metadata) -> Result<()> {
@@ -217,7 +233,7 @@ impl Database {
 
     /// Merges `other` into `keep`: each Format in `moves` becomes `keep`'s
     /// under its new file name, `keep`'s Date Added becomes the earlier of
-    /// the two, and `other` is removed with any Formats left on it.
+    /// the two, `keep` is Read if either was, and `other` is removed with any Formats left on it.
     /// `finish` runs before the change is committed; if it fails, nothing
     /// is changed.
     pub fn merge_book<E: From<Error>>(
@@ -235,8 +251,9 @@ impl Database {
             )?;
         }
         tx.execute(
-            "UPDATE books SET date_added = min(date_added,
-                 (SELECT date_added FROM books WHERE id = ?2))
+            "UPDATE books SET
+                 date_added = min(date_added, (SELECT date_added FROM books WHERE id = ?2)),
+                 read = max(read, (SELECT read FROM books WHERE id = ?2))
              WHERE id = ?1",
             params![keep.0, other.0],
         )?;
@@ -285,7 +302,7 @@ impl Database {
             .conn
             .prepare(
                 "SELECT id, title, series, series_index, publisher, published, language,
-                        isbn, description, date_added, path, cover
+                        isbn, description, date_added, path, cover, read
                  FROM books WHERE ?1 IS NULL OR id = ?1
                  ORDER BY date_added DESC, id DESC",
             )?
@@ -309,6 +326,7 @@ impl Database {
                         .get::<_, Option<String>>(11)?
                         .as_deref()
                         .and_then(CoverSource::parse),
+                    read: row.get(12)?,
                     formats: Vec::new(),
                 })
             })?
@@ -675,6 +693,41 @@ mod tests {
     }
 
     #[test]
+    fn set_read_marks_only_the_given_books() {
+        let db = Database::open_in_memory().unwrap();
+        let dune = book_by(&db, "Dune", &[], 1);
+        let emma = book_by(&db, "Emma", &[], 2);
+        let ulysses = book_by(&db, "Ulysses", &[], 3);
+        assert!(!db.book(dune).unwrap().unwrap().read);
+
+        db.set_read(&[dune, emma], true).unwrap();
+        db.set_read(&[emma], false).unwrap();
+
+        let read = |id| db.book(id).unwrap().unwrap().read;
+        assert!(read(dune));
+        assert!(!read(emma));
+        assert!(!read(ulysses));
+    }
+
+    #[test]
+    fn merge_book_is_read_if_either_book_was() {
+        for (keep_read, other_read) in [(false, false), (true, false), (false, true), (true, true)]
+        {
+            let db = Database::open_in_memory().unwrap();
+            let keep = book_by(&db, "Dune", &[], 1);
+            let other = book_by(&db, "Dune_ Fr", &[], 2);
+            db.set_read(&[keep], keep_read).unwrap();
+            db.set_read(&[other], other_read).unwrap();
+
+            db.merge_book(keep, other, &[], || Ok::<_, Error>(()))
+                .unwrap();
+
+            let book = db.book(keep).unwrap().unwrap();
+            assert_eq!(book.read, keep_read || other_read);
+        }
+    }
+
+    #[test]
     fn a_failed_merge_book_changes_nothing() {
         let db = Database::open_in_memory().unwrap();
         let keep = book_by(&db, "Dune", &[], 20);
@@ -711,6 +764,19 @@ mod tests {
         Database { conn }
     }
 
+    /// Every row of `table` in rowid order, column by column.
+    fn table_rows(db: &Database, table: &str) -> Vec<Vec<rusqlite::types::Value>> {
+        let mut stmt = db
+            .conn
+            .prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))
+            .unwrap();
+        let columns = stmt.column_count();
+        stmt.query_map([], |row| (0..columns).map(|i| row.get(i)).collect())
+            .unwrap()
+            .collect::<Result<_>>()
+            .unwrap()
+    }
+
     #[test]
     fn migrating_from_version_1_keeps_every_book() {
         let mut db = version_1_database();
@@ -723,12 +789,23 @@ mod tests {
         db.set_cover_source(dune, Some(CoverSource::User)).unwrap();
         book_by(&db, "Good Omens", &["Terry Pratchett", "Neil Gaiman"], 2);
         let newest = book_by(&db, "Emma", &["Jane Austen"], 3);
-        let before = db.books().unwrap();
+        // Raw rows, since loading Books needs the latest schema.
+        let before = table_rows(&db, "books");
+        let formats_before = table_rows(&db, "formats");
+        let authors_before = table_rows(&db, "book_authors");
 
         migrate(&mut db.conn).unwrap();
 
         assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len());
-        assert_eq!(db.books().unwrap(), before);
+        let after = table_rows(&db, "books");
+        let v1_columns: Vec<_> = after
+            .iter()
+            .map(|r| r[..before[0].len()].to_vec())
+            .collect();
+        assert_eq!(v1_columns, before);
+        assert_eq!(table_rows(&db, "formats"), formats_before);
+        assert_eq!(table_rows(&db, "book_authors"), authors_before);
+        assert!(db.books().unwrap().iter().all(|b| !b.read));
         let violations: Option<String> = db
             .conn
             .query_row("PRAGMA foreign_key_check", [], |r| r.get(0))

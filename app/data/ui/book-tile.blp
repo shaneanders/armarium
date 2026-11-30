@@ -51,6 +51,19 @@ template $ArmariumBookTile: Gtk.Box {
     }
 
     [overlay]
+    Gtk.Image read_tick {
+      icon-name: "object-select-symbolic";
+      tooltip-text: _("Read");
+      halign: start;
+      valign: end;
+      visible: false;
+
+      styles [
+        "read-tick",
+      ]
+    }
+
+    [overlay]
     Gtk.Image device_tick {
       icon-name: "object-select-symbolic";
       tooltip-text: _("On Kindle");

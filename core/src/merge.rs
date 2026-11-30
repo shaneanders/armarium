@@ -270,6 +270,21 @@ mod tests {
     }
 
     #[test]
+    fn merging_keeps_read_if_any_merged_book_was_read() {
+        let mut s = setup();
+        let epub = s.dune_epub();
+        let pdf = s.dune_pdf(1);
+        let other_pdf = s.dune_pdf(2);
+        s.library.set_read(&[other_pdf.id], true).unwrap();
+
+        s.library
+            .merge_books(epub.id, &[pdf.id, other_pdf.id])
+            .unwrap();
+
+        assert!(s.library.book(epub.id).unwrap().unwrap().read);
+    }
+
+    #[test]
     fn merging_several_keeps_the_earliest_date_added() {
         let mut s = setup();
         let pdf = s.dune_pdf(1);
@@ -373,6 +388,7 @@ mod tests {
             date_added: 0,
             path: String::new(),
             cover: None,
+            read: false,
             formats: kinds
                 .iter()
                 .enumerate()
