@@ -1,5 +1,5 @@
 //! Compiles `data/ui/*.blp` with the system `blueprint-compiler` and bundles
-//! them, plus `data/style.css`, into a GResource with `glib-compile-resources`.
+//! them, plus `data/style.css` and the app icon, into a GResource with `glib-compile-resources`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -43,6 +43,17 @@ fn main() {
         xml,
         "    <file alias=\"style.css\">{}</file>",
         std::fs::canonicalize(data.join("style.css"))
+            .unwrap()
+            .display()
+    )
+    .unwrap();
+    // GTK searches `<resource base path>/icons` for icons, so the About
+    // dialog finds the app icon even in builds that were never installed.
+    let icon = "io.github.shaneanders.Armarium.svg";
+    writeln!(
+        xml,
+        "    <file alias=\"icons/scalable/apps/{icon}\">{}</file>",
+        std::fs::canonicalize(data.join("icons/hicolor/scalable/apps").join(icon))
             .unwrap()
             .display()
     )
