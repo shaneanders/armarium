@@ -55,6 +55,13 @@ impl BookObject {
         })
     }
 
+    /// Records that the Book is now Read or Unread, after the Library has.
+    pub fn set_read(&self, read: bool) {
+        if let Some(book) = self.imp().book.borrow_mut().as_mut() {
+            book.read = read;
+        }
+    }
+
     pub fn matches(&self, query: &str) -> bool {
         model::search_matches(&self.imp().search_text.borrow(), query)
     }

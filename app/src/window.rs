@@ -1453,21 +1453,34 @@ impl Window {
         }
     }
 
-    /// Marks the selected Books Read or Unread, then reloads, so a filter
-    /// that no longer lets them through hides them.
+    /// Marks the selected Books Read or Unread. Their objects are updated in
+    /// place rather than reloaded, so the views keep their scroll position;
+    /// a filter that no longer lets them through hides them.
     fn mark_selected(&self, read: bool) {
-        let ids: Vec<BookId> = self
-            .selected_books()
-            .iter()
-            .map(|obj| obj.book().id)
-            .collect();
+        let books = self.selected_books();
+        let ids: Vec<BookId> = books.iter().map(|obj| obj.book().id).collect();
         if ids.is_empty() {
             return;
         }
-        if let Some(Err(e)) = self.with_library_mut(|lib| lib.set_read(&ids, read)) {
-            self.toast(&format!("Could not mark the books: {e}"));
+        match self.with_library_mut(|lib| lib.set_read(&ids, read)) {
+            Some(Ok(())) => {}
+            Some(Err(e)) => {
+                self.toast(&format!("Could not mark the books: {e}"));
+                return;
+            }
+            None => return,
         }
-        self.reload();
+        for obj in &books {
+            obj.set_read(read);
+        }
+        self.update_ticks();
+        if self.imp().read_filter.get() != ReadFilter::All
+            && let Some(filter) = self.imp().filter.borrow().as_ref()
+        {
+            filter.changed(gtk::FilterChange::Different);
+        }
+        self.update_selection();
+        self.update_page();
     }
 
     /// Ejects the Device so it can be unplugged. The Kindle only looks for
