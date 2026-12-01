@@ -403,6 +403,7 @@ mod tests {
             path: String::new(),
             cover: None,
             read: false,
+            rating: Default::default(),
             formats: Vec::new(),
         }
     }

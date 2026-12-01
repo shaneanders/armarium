@@ -15,7 +15,7 @@ use armarium_core::Library;
 use armarium_core::device::{Device, SendOutcome, SendReport, Stage};
 use armarium_core::import::{ImportReport, Outcome};
 use armarium_core::model::{
-    Book, BookId, Format, FormatKind, Metadata, MetadataEdit, ReadFilter, SortKey,
+    Book, BookId, Format, FormatKind, Metadata, MetadataEdit, Rating, ReadFilter, SortKey,
 };
 use armarium_core::suggest::Suggestions;
 use gtk::{gdk, gio, glib};
@@ -207,6 +207,7 @@ mod imp {
             obj.setup_list();
             obj.setup_search();
             obj.setup_read_filter();
+            obj.setup_rating();
             obj.setup_drop();
             obj.open_library(obj.library_root());
             obj.watch_devices();
@@ -334,6 +335,7 @@ impl Window {
             let cover = self.with_library(|lib| lib.cover_path(&book)).flatten();
             let thumbnails = imp.thumbnails.borrow().clone().unwrap();
             imp.details.show(&book, obj.on_device(), cover, &thumbnails);
+            self.show_rating(book.rating);
         } else {
             imp.details.show_selection_count(count);
         }
@@ -350,6 +352,12 @@ impl Window {
         self.action_set_enabled("win.merge", count > 1 && !busy);
         for action in ["win.mark-read", "win.mark-unread"] {
             self.action_set_enabled(action, count > 0 && !busy);
+        }
+        if let Some(action) = self
+            .lookup_action("rating")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(single.is_some() && !busy);
         }
         let connected = imp.device.borrow().is_some();
         imp.details.set_can_send(connected && count > 0);
@@ -632,6 +640,63 @@ impl Window {
         ));
         self.add_action(&action);
         self.set_read_filter(initial);
+    }
+
+    /// The sidebar's thumbs fire `win.rating` with the Rating they stand
+    /// for; its state is the selected Book's Rating, which picks the thumb
+    /// that shows coloured. Picking the current Rating again clears it.
+    fn setup_rating(&self) {
+        let action = gio::SimpleAction::new_stateful(
+            "rating",
+            Some(glib::VariantTy::STRING),
+            &Rating::Unrated.as_str().to_variant(),
+        );
+        action.connect_activate(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, choice| {
+                if let Some(choice) = choice
+                    .and_then(|v| v.get::<String>())
+                    .and_then(|s| Rating::parse(&s))
+                {
+                    win.rate_selected(choice);
+                }
+            }
+        ));
+        self.add_action(&action);
+    }
+
+    /// Shows `rating` as the selected Book's Rating on the thumbs.
+    fn show_rating(&self, rating: Rating) {
+        if let Some(action) = self
+            .lookup_action("rating")
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_state(&rating.as_str().to_variant());
+        }
+    }
+
+    /// Gives the selected Book `choice` as its Rating, or clears it if it
+    /// already has that Rating. The Book's object is updated in place, like
+    /// marking it Read.
+    fn rate_selected(&self, choice: Rating) {
+        let Some(obj) = self.selected_book() else {
+            return;
+        };
+        let (id, rating) = {
+            let book = obj.book();
+            (book.id, book.rating.toggled(choice))
+        };
+        match self.with_library_mut(|lib| lib.set_rating(id, rating)) {
+            Some(Ok(())) => {}
+            Some(Err(e)) => {
+                self.toast(&format!("Could not rate the book: {e}"));
+                return;
+            }
+            None => return,
+        }
+        obj.set_rating(rating);
+        self.show_rating(rating);
     }
 
     /// Shows only the Books `filter` lets through and marks the Sort button

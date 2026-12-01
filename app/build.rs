@@ -1,5 +1,5 @@
 //! Compiles `data/ui/*.blp` with the system `blueprint-compiler` and bundles
-//! them, plus `data/style.css` and the app icon, into a GResource with `glib-compile-resources`.
+//! them, plus `data/style.css`, the app icon and the symbolic action icons, into a GResource with `glib-compile-resources`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -58,6 +58,23 @@ fn main() {
             .display()
     )
     .unwrap();
+    // Symbolic icons the icon theme lacks, such as the Rating thumbs.
+    let actions = data.join("icons/hicolor/scalable/actions");
+    let mut icons: Vec<PathBuf> = std::fs::read_dir(&actions)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == "svg"))
+        .collect();
+    icons.sort();
+    for icon in &icons {
+        writeln!(
+            xml,
+            "    <file preprocess=\"xml-stripblanks\" alias=\"icons/scalable/actions/{}\">{}</file>",
+            icon.file_name().unwrap().display(),
+            std::fs::canonicalize(icon).unwrap().display()
+        )
+        .unwrap();
+    }
     xml.push_str("  </gresource>\n</gresources>\n");
     let xml_path = out.join("armarium.gresource.xml");
     std::fs::write(&xml_path, xml).unwrap();

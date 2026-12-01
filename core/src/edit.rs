@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 use crate::library::Library;
-use crate::model::{Author, Book, BookId, CoverSource, FormatId, Metadata, MetadataEdit};
+use crate::model::{Author, Book, BookId, CoverSource, FormatId, Metadata, MetadataEdit, Rating};
 use crate::{Error, Result, cover, naming};
 
 impl Library {
@@ -134,6 +134,15 @@ impl Library {
         }
         if let Some(db) = &self.db {
             db.set_read(ids, read)?;
+        }
+        Ok(())
+    }
+
+    /// Sets a Book's Rating.
+    pub fn set_rating(&mut self, id: BookId, rating: Rating) -> Result<()> {
+        self.existing_book(id)?;
+        if let Some(db) = &self.db {
+            db.set_rating(id, rating)?;
         }
         Ok(())
     }
@@ -343,6 +352,23 @@ mod tests {
             Err(Error::Invalid(_))
         ));
         assert!(!s.library.book(book.id).unwrap().unwrap().read);
+    }
+
+    #[test]
+    fn set_rating_rates_the_book_and_leaves_files_alone() {
+        let (mut s, book) = setup();
+        assert_eq!(book.rating, Rating::Unrated);
+
+        s.library.set_rating(book.id, Rating::Disliked).unwrap();
+
+        let dune = s.library.book(book.id).unwrap().unwrap();
+        assert_eq!(dune.rating, Rating::Disliked);
+        assert_eq!(dune.path, book.path);
+        assert_eq!(dune.metadata, book.metadata);
+        assert!(matches!(
+            s.library.set_rating(BookId(999), Rating::Liked),
+            Err(Error::Invalid(_))
+        ));
     }
 
     /// Imports a second Book, "Emma" by Jane Austen, as an EPUB.

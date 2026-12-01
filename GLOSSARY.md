@@ -24,6 +24,10 @@ _Avoid_: Tags, info, properties
 Whether the user has marked a Book as finished. Every Book starts Unread, and only the user changes it; opening a Format in the Reader does not. It belongs to the Book, not to its Formats, and is not Metadata. A Book made by a Merge is Read if any of the merged Books was.
 _Avoid_: Finished, done, completed, seen
 
+**Rating**:
+The user's verdict on a Book: Liked, Disliked or Unrated. Every Book starts Unrated, and only the user changes it. It belongs to the Book, not to its Formats, is not Metadata, and is independent of Read. A Book made by a Merge keeps the Rating of the Book whose Metadata it kept, or, if that one was Unrated, the first Liked or Disliked among the others.
+_Avoid_: Score, stars, vote, thumbs, favourite
+
 **Series**:
 A named sequence that a Book may belong to, at a Number in Series. A Book belongs to at most one Series.
 _Avoid_: Collection, saga, cycle

@@ -6,7 +6,9 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use crate::model::{Author, Book, BookId, CoverSource, Format, FormatId, FormatKind, Metadata};
+use crate::model::{
+    Author, Book, BookId, CoverSource, Format, FormatId, FormatKind, Metadata, Rating,
+};
 
 pub use rusqlite::Error;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -84,6 +86,10 @@ const MIGRATIONS: &[&str] = &[
     // 3: whether the user has marked the Book Read.
     "
     ALTER TABLE books ADD COLUMN read INTEGER NOT NULL DEFAULT 0;
+    ",
+    // 4: the user's Rating of the Book: 0 Unrated, 1 Liked, -1 Disliked.
+    "
+    ALTER TABLE books ADD COLUMN rating INTEGER NOT NULL DEFAULT 0;
     ",
 ];
 
@@ -168,6 +174,15 @@ impl Database {
         tx.commit()
     }
 
+    /// Sets a Book's Rating.
+    pub fn set_rating(&self, id: BookId, rating: Rating) -> Result<()> {
+        self.conn.execute(
+            "UPDATE books SET rating = ?1 WHERE id = ?2",
+            params![rating_to_sql(rating), id.0],
+        )?;
+        Ok(())
+    }
+
     /// Replaces a Book's Metadata. Author sort names given here overwrite the
     /// stored ones, since they come from the user.
     pub fn update_metadata(&self, id: BookId, metadata: &Metadata) -> Result<()> {
@@ -233,7 +248,8 @@ impl Database {
 
     /// Merges `other` into `keep`: each Format in `moves` becomes `keep`'s
     /// under its new file name, `keep`'s Date Added becomes the earlier of
-    /// the two, `keep` is Read if either was, and `other` is removed with any Formats left on it.
+    /// the two, `keep` is Read if either was, `keep` takes `other`'s Rating
+    /// if it is Unrated, and `other` is removed with any Formats left on it.
     /// `finish` runs before the change is committed; if it fails, nothing
     /// is changed.
     pub fn merge_book<E: From<Error>>(
@@ -253,7 +269,9 @@ impl Database {
         tx.execute(
             "UPDATE books SET
                  date_added = min(date_added, (SELECT date_added FROM books WHERE id = ?2)),
-                 read = max(read, (SELECT read FROM books WHERE id = ?2))
+                 read = max(read, (SELECT read FROM books WHERE id = ?2)),
+                 rating = CASE rating WHEN 0 THEN (SELECT rating FROM books WHERE id = ?2)
+                          ELSE rating END
              WHERE id = ?1",
             params![keep.0, other.0],
         )?;
@@ -302,7 +320,7 @@ impl Database {
             .conn
             .prepare(
                 "SELECT id, title, series, series_index, publisher, published, language,
-                        isbn, description, date_added, path, cover, read
+                        isbn, description, date_added, path, cover, read, rating
                  FROM books WHERE ?1 IS NULL OR id = ?1
                  ORDER BY date_added DESC, id DESC",
             )?
@@ -327,6 +345,7 @@ impl Database {
                         .as_deref()
                         .and_then(CoverSource::parse),
                     read: row.get(12)?,
+                    rating: rating_from_sql(row.get(13)?, 13)?,
                     formats: Vec::new(),
                 })
             })?
@@ -439,6 +458,27 @@ fn remove_orphan_authors(conn: &Connection) -> Result<()> {
         [],
     )?;
     Ok(())
+}
+
+fn rating_to_sql(rating: Rating) -> i64 {
+    match rating {
+        Rating::Unrated => 0,
+        Rating::Liked => 1,
+        Rating::Disliked => -1,
+    }
+}
+
+fn rating_from_sql(value: i64, column: usize) -> Result<Rating> {
+    match value {
+        0 => Ok(Rating::Unrated),
+        1 => Ok(Rating::Liked),
+        -1 => Ok(Rating::Disliked),
+        _ => Err(Error::FromSqlConversionFailure(
+            column,
+            rusqlite::types::Type::Integer,
+            format!("unknown rating {value}").into(),
+        )),
+    }
 }
 
 fn format_from_row(row: &Row, first: usize) -> Result<Format> {
@@ -728,6 +768,50 @@ mod tests {
     }
 
     #[test]
+    fn set_rating_rates_only_the_given_book() {
+        let db = Database::open_in_memory().unwrap();
+        let dune = book_by(&db, "Dune", &[], 1);
+        let emma = book_by(&db, "Emma", &[], 2);
+        let rating = |id| db.book(id).unwrap().unwrap().rating;
+        assert_eq!(rating(dune), Rating::Unrated);
+
+        for r in [
+            Rating::Liked,
+            Rating::Disliked,
+            Rating::Unrated,
+            Rating::Liked,
+        ] {
+            db.set_rating(dune, r).unwrap();
+            assert_eq!(rating(dune), r);
+        }
+        assert_eq!(rating(emma), Rating::Unrated);
+    }
+
+    #[test]
+    fn merge_book_keeps_its_rating_or_takes_the_other_books() {
+        use Rating::*;
+        for (keep_rating, other_rating, merged) in [
+            (Unrated, Unrated, Unrated),
+            (Unrated, Liked, Liked),
+            (Unrated, Disliked, Disliked),
+            (Liked, Unrated, Liked),
+            (Liked, Disliked, Liked),
+            (Disliked, Liked, Disliked),
+        ] {
+            let db = Database::open_in_memory().unwrap();
+            let keep = book_by(&db, "Dune", &[], 1);
+            let other = book_by(&db, "Dune_ Fr", &[], 2);
+            db.set_rating(keep, keep_rating).unwrap();
+            db.set_rating(other, other_rating).unwrap();
+
+            db.merge_book(keep, other, &[], || Ok::<_, Error>(()))
+                .unwrap();
+
+            assert_eq!(db.book(keep).unwrap().unwrap().rating, merged);
+        }
+    }
+
+    #[test]
     fn a_failed_merge_book_changes_nothing() {
         let db = Database::open_in_memory().unwrap();
         let keep = book_by(&db, "Dune", &[], 20);
@@ -806,6 +890,12 @@ mod tests {
         assert_eq!(table_rows(&db, "formats"), formats_before);
         assert_eq!(table_rows(&db, "book_authors"), authors_before);
         assert!(db.books().unwrap().iter().all(|b| !b.read));
+        assert!(
+            db.books()
+                .unwrap()
+                .iter()
+                .all(|b| b.rating == Rating::Unrated)
+        );
         let violations: Option<String> = db
             .conn
             .query_row("PRAGMA foreign_key_check", [], |r| r.get(0))
