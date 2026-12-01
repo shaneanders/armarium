@@ -3,7 +3,7 @@
 use std::cell::{Cell, Ref, RefCell};
 use std::cmp::Ordering;
 
-use armarium_core::model::{self, Book, SortKey, SortKeys};
+use armarium_core::model::{self, Book, Rating, SortKey, SortKeys};
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
@@ -59,6 +59,13 @@ impl BookObject {
     pub fn set_read(&self, read: bool) {
         if let Some(book) = self.imp().book.borrow_mut().as_mut() {
             book.read = read;
+        }
+    }
+
+    /// Records the Book's new Rating, after the Library has.
+    pub fn set_rating(&self, rating: Rating) {
+        if let Some(book) = self.imp().book.borrow_mut().as_mut() {
+            book.rating = rating;
         }
     }
 

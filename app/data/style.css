@@ -57,3 +57,25 @@ menubutton.filtering > button {
   padding: 1px;
   -gtk-icon-size: 10px;
 }
+
+/* The Rating thumbs under a Book's authors: dimmed until chosen, then
+   green for Liked or red for Disliked, without the toggle's backdrop. */
+button.rating:not(:checked) {
+  opacity: 0.55;
+}
+
+button.rating:checked {
+  background: none;
+}
+
+button.rating:checked:hover {
+  background: alpha(currentColor, 0.07);
+}
+
+button.rating.like:checked {
+  color: var(--success-color);
+}
+
+button.rating.dislike:checked {
+  color: var(--error-color);
+}

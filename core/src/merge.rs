@@ -9,6 +9,8 @@ use std::path::PathBuf;
 
 use crate::edit::remove_if_empty;
 use crate::library::Library;
+#[cfg(test)]
+use crate::model::Rating;
 use crate::model::{Book, BookId, Format, FormatId, FormatKind};
 use crate::{Error, Result, naming};
 
@@ -285,6 +287,23 @@ mod tests {
     }
 
     #[test]
+    fn merging_keeps_the_kept_rating_or_the_first_other_one() {
+        let mut s = setup();
+        let epub = s.dune_epub();
+        let pdf = s.dune_pdf(1);
+        let other_pdf = s.dune_pdf(2);
+        s.library.set_rating(pdf.id, Rating::Disliked).unwrap();
+        s.library.set_rating(other_pdf.id, Rating::Liked).unwrap();
+
+        s.library
+            .merge_books(epub.id, &[pdf.id, other_pdf.id])
+            .unwrap();
+
+        let merged = s.library.book(epub.id).unwrap().unwrap();
+        assert_eq!(merged.rating, Rating::Disliked);
+    }
+
+    #[test]
     fn merging_several_keeps_the_earliest_date_added() {
         let mut s = setup();
         let pdf = s.dune_pdf(1);
@@ -389,6 +408,7 @@ mod tests {
             path: String::new(),
             cover: None,
             read: false,
+            rating: Default::default(),
             formats: kinds
                 .iter()
                 .enumerate()

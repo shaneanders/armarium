@@ -1,4 +1,5 @@
-//! The details sidebar for the selected Book: Cover, title and authors,
+//! The details sidebar for the selected Book: Cover, title and authors, its
+//! Rating thumbs (driven by `win.rating`),
 //! whether it is on the connected Device, Formats with Open and Delete
 //! buttons, and the rest of its Metadata. With no single Book selected it
 //! says so instead.

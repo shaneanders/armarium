@@ -96,6 +96,45 @@ template $ArmariumBookDetails: Adw.Bin {
               ]
             }
 
+            Gtk.Box rating_box {
+              halign: center;
+              spacing: 6;
+
+              Gtk.ToggleButton like_button {
+                icon-name: "armarium-like-symbolic";
+                tooltip-text: _("Like");
+                action-name: "win.rating";
+                action-target: "'liked'";
+                accessibility {
+                  label: _("Like");
+                }
+
+                styles [
+                  "flat",
+                  "circular",
+                  "rating",
+                  "like",
+                ]
+              }
+
+              Gtk.ToggleButton dislike_button {
+                icon-name: "armarium-dislike-symbolic";
+                tooltip-text: _("Dislike");
+                action-name: "win.rating";
+                action-target: "'disliked'";
+                accessibility {
+                  label: _("Dislike");
+                }
+
+                styles [
+                  "flat",
+                  "circular",
+                  "rating",
+                  "dislike",
+                ]
+              }
+            }
+
             Gtk.Box on_device_box {
               halign: center;
               spacing: 6;

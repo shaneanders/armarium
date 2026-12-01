@@ -198,6 +198,8 @@ pub struct Book {
     pub cover: Option<CoverSource>,
     /// Whether the user has marked the Book Read. Not part of its Metadata.
     pub read: bool,
+    /// The user's Rating of the Book. Not part of its Metadata.
+    pub rating: Rating,
     pub formats: Vec<Format>,
 }
 
@@ -273,6 +275,42 @@ impl SortKey {
     /// Date added, A to Z for the rest.
     pub fn starts_descending(self) -> bool {
         self == SortKey::DateAdded
+    }
+}
+
+/// The user's verdict on a Book. Every Book starts Unrated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Rating {
+    #[default]
+    Unrated,
+    Liked,
+    Disliked,
+}
+
+impl Rating {
+    pub const ALL: [Rating; 3] = [Rating::Unrated, Rating::Liked, Rating::Disliked];
+
+    /// Stable name, used in action states.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Rating::Unrated => "unrated",
+            Rating::Liked => "liked",
+            Rating::Disliked => "disliked",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Rating> {
+        Rating::ALL.into_iter().find(|r| r.as_str() == s)
+    }
+
+    /// The Rating after the user picks `choice`: picking the current Rating
+    /// again clears it.
+    pub fn toggled(self, choice: Rating) -> Rating {
+        if self == choice {
+            Rating::Unrated
+        } else {
+            choice
+        }
     }
 }
 
@@ -394,6 +432,7 @@ mod tests {
             path: String::new(),
             cover: None,
             read: false,
+            rating: Rating::Unrated,
             formats: Vec::new(),
         };
         let text = book.search_text();
@@ -426,12 +465,26 @@ mod tests {
             path: String::new(),
             cover: None,
             read: false,
+            rating: Rating::Unrated,
             formats: Vec::new(),
         };
         let shown = |book: &Book| ReadFilter::ALL.map(|f| f.matches(book));
         assert_eq!(shown(&book), [true, true, false]);
         book.read = true;
         assert_eq!(shown(&book), [true, false, true]);
+    }
+
+    #[test]
+    fn rating_names_round_trip_and_picking_again_clears() {
+        for rating in Rating::ALL {
+            assert_eq!(Rating::parse(rating.as_str()), Some(rating));
+        }
+        assert_eq!(Rating::parse("thumbs-up"), None);
+        assert_eq!(Rating::default(), Rating::Unrated);
+        assert_eq!(Rating::Unrated.toggled(Rating::Liked), Rating::Liked);
+        assert_eq!(Rating::Liked.toggled(Rating::Liked), Rating::Unrated);
+        assert_eq!(Rating::Liked.toggled(Rating::Disliked), Rating::Disliked);
+        assert_eq!(Rating::Disliked.toggled(Rating::Disliked), Rating::Unrated);
     }
 
     fn book(id: i64, title: &str, author: &str) -> Book {
@@ -446,6 +499,7 @@ mod tests {
             path: String::new(),
             cover: None,
             read: false,
+            rating: Rating::Unrated,
             formats: Vec::new(),
         }
     }

@@ -12,6 +12,7 @@ Armarium collects your EPUBs and PDFs into one managed folder, keeps their metad
 - **Browse** as a resizable cover grid or a list, sorted by title, author, series, format or date added.
 - **Search** as you type, ignoring case and accents ("bronte" finds "Brontë").
 - **Mark books Read** from the right-click menu, and show only Read or only Unread books. Read books get a tick on their covers, which can be turned off in Preferences.
+- **Rate books** thumbs up or thumbs down from the details sidebar; click the chosen thumb again to clear it.
 - **Edit** metadata (title, authors, series, publisher, ISBN and more) and replace covers. Select several books to change their authors, series, publisher or language at once.
 - **Open** books in your default reader, or show them in your file manager.
 - **Merge** books that Import kept apart, such as a PDF with no metadata and its EPUB. You pick the book whose metadata and cover to keep, and it gains the others' formats.
