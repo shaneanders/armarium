@@ -26,3 +26,9 @@ Those files are licensed under the GNU General Public License, version 3
 only, as calibre is. Because they are part of the armarium-core library,
 Armarium as a whole may only be distributed under version 3 of the GNU
 General Public License.
+
+The sample books in samples/books/ are unmodified ebooks from Standard Ebooks,
+https://standardebooks.org, which dedicates them to the public domain under
+the CC0 1.0 Universal Public Domain Dedication. Their texts and cover art are
+also in the public domain. samples/README.md credits each book's authors,
+artists, transcribers and source.

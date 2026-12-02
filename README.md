@@ -52,7 +52,7 @@ just run        # development build
 just test       # all automated tests
 just check      # everything CI runs
 just hooks      # enable the repo's git hooks (once per clone)
-just try DIR    # fresh scratch Library with books from DIR, then open the app
+just try [DIR]  # fresh scratch Library with books from DIR (default: samples/books), then open the app
 ```
 
 Development builds use their own app id, settings, cache and Library, so they never touch the installed app's data.
@@ -80,6 +80,8 @@ Vocabulary is defined in [GLOSSARY.md](GLOSSARY.md), the v1 scope in [docs/v1-pl
 ## Credits
 
 Sending to a Kindle would not exist without [calibre](https://calibre-ebook.com) and its author, Kovid Goyal. Calibre has been the go-to ebook manager for nearly two decades, and its AZW3 writer is the product of years of careful reverse engineering of Amazon's formats. Armarium's EPUB to AZW3 conversion (`core/src/azw3/`) is a Rust port of that writer, so the credit for how it works belongs to Kovid and calibre's contributors; any bugs in the port are ours. If you find Armarium useful, please consider [supporting calibre](https://calibre-ebook.com/donate). See [NOTICE](NOTICE) for the files involved.
+
+The sample books in `samples/books` are public domain editions from [Standard Ebooks](https://standardebooks.org); [samples/README.md](samples/README.md) credits each one.
 
 Armarium is also built on the work of the [GTK](https://gtk.org), [libadwaita](https://gitlab.gnome.org/GNOME/libadwaita), [gtk-rs](https://gtk-rs.org), [Poppler](https://poppler.freedesktop.org) and [SQLite](https://sqlite.org) projects.
 
