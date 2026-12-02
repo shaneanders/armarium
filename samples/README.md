@@ -10,22 +10,21 @@ Each book's colophon and its "Uncopyright" page, both inside the EPUB, give its 
 
 ## Public domain everywhere, not only in the U.S.
 
-Standard Ebooks only checks that a work is in the public domain in the United States. For these samples we also required that every author and every artist whose work the book contains died before 1926. Those works have then been out of copyright for more than 100 years after their creator's death, which is longer than any country's copyright term. No book is a translation, and none contains illustrations by anyone other than its author.
+Standard Ebooks only checks that a work is in the public domain in the United States. For these samples we also required that every person whose work the book contains died in 1925 or earlier. That covers the authors, cover artists, and anyone else credited in the book's metadata. The longest copyright term in any country is life plus 100 years, counted to the end of a calendar year (Mexico). Under that term, work by someone who died in 1925 entered the public domain on 1 January 2026. No book is a translation, and none contains an introduction or illustrations by anyone other than its author.
 
 | File | Book | Author (died) | Cover painting (artist, died) | Text based on | Exercises |
 | --- | --- | --- | --- | --- | --- |
-| `emily-bronte_wuthering-heights.epub` | *Wuthering Heights* (1847) | Emily Brontë (1848) | *Edith Villiers* (1862), George Frederic Watts (1904) | Project Gutenberg transcription by David Price, 1996 | Accented author; collections that are reading lists, not series |
+| `emily-bronte_wuthering-heights.epub` | *Wuthering Heights* (1847) | Emily Brontë (1848) | *Edith Villiers* (1862), George Frederic Watts (1904) | Project Gutenberg transcription by David Price, 1996 | Accented author (search "bronte"); collections that are reading lists, not series |
 | `h-rider-haggard_king-solomons-mines.epub` | *King Solomon's Mines* (1885) | H. Rider Haggard (1925) | *The Snake Charmer* (1907), Henri Rousseau (1910) | Project Gutenberg transcription by John Bickers, Dagny and Al Haines, 2000 | Series (Allan Quatermain, 1); an inline map drawn by the author |
 | `h-rider-haggard_allan-quatermain.epub` | *Allan Quatermain* (1887) | H. Rider Haggard (1925) | *Zulu Man* (1893), Antonio Zeno Shindler (1899) | Project Gutenberg transcription by Ng E-Ching, David Widger and Distributed Proofreaders, 1996 | Series (Allan Quatermain, 2) |
 | `l-frank-baum_the-wonderful-wizard-of-oz.epub` | *The Wonderful Wizard of Oz* (1900) | L. Frank Baum (1919) | *Heroic Landscape with Rainbow* (1824), Joseph Anton Koch (1839) | Project Gutenberg transcription by Distributed Proofreaders, 1993 | Series (Oz, 1); U.S. English |
 | `robert-louis-stevenson_the-strange-case-of-dr-jekyll-and-mr-hyde.epub` | *The Strange Case of Dr. Jekyll and Mr. Hyde* (1886) | Robert Louis Stevenson (1894) | *Double Portrait of Marées and Lenbach* (1863), Hans von Marées (1887) | Project Gutenberg transcription by David Widger, 2008 | A short book, quick to convert and send |
-| `pedro-carolino_jose-da-fonseca_english-as-she-is-spoke.epub` | *English as She Is Spoke* (1855) | Pedro Carolino (1866) and José da Fonseca (1866) | *Self-Portrait, the Silence* (c. 1790), Joseph Ducreux (1802) | Project Gutenberg transcription by Doran Gaston, 2009 | Two authors, one with an accent |
 
 The death years were checked against Wikidata. The cover and title pages also use the League Spartan and Sorts Mill Goudy typefaces, by The League of Moveable Type, but only as rendered images. No font files are embedded.
 
 ## Exact files
 
-Each file was downloaded on 2026-12-03 from `https://standardebooks.org/ebooks/<author>/<title>`, where `<author>` and `<title>` are the parts of its file name (the Haggard books are under `h-rider-haggard`, *English as She Is Spoke* under `pedro-carolino_jose-da-fonseca`). The revision is the Standard Ebooks source revision named in the book's colophon.
+Each file was downloaded on 2026-12-03 from `https://standardebooks.org/ebooks/<author>/<title>`, where `<author>` and `<title>` are the two parts of its file name either side of the first `_`. The revision is the Standard Ebooks source revision named in the book's colophon.
 
 | File | Revision | SHA-256 |
 | --- | --- | --- |
@@ -34,14 +33,13 @@ Each file was downloaded on 2026-12-03 from `https://standardebooks.org/ebooks/<
 | `h-rider-haggard_allan-quatermain.epub` | 8eb460a | `bfab25be5f84a11e52f02c1f0c3b54dc79edc74875ba921e95d1340087a8d9ff` |
 | `l-frank-baum_the-wonderful-wizard-of-oz.epub` | d32d587 | `745fc230b9e1d255a98f8034d90d68ecf78c0983c5cfd06e21ef104d3dd10a82` |
 | `robert-louis-stevenson_the-strange-case-of-dr-jekyll-and-mr-hyde.epub` | 5f08816 | `8f08fac8cb5990c9836a4bf11bdaca544cebd68988c53f6a84d25c9ab6afd07b` |
-| `pedro-carolino_jose-da-fonseca_english-as-she-is-spoke.epub` | ef7447a | `ac636713536023988cc3f30474e52ebb07a742c1dd67d026e9b8431074a007c0` |
 
 ## Adding a book
 
 Add a book only if it meets all of these:
 
 - It's an unmodified Standard Ebooks download, or comes from another source that dedicates the whole file to the public domain.
-- Every author, translator, illustrator and cover artist died more than 100 years ago. The colophon and the `dc:creator` and `dc:contributor` entries in the OPF name them all.
+- Every person whose work it contains has been dead long enough that the work is out of copyright everywhere. That means everyone named in the OPF's `dc:creator` and `dc:contributor` entries: authors, translators, writers of introductions, illustrators and cover artists. You can skip Standard Ebooks' own producers and transcribers, and the typeface designers. Copyright terms end on 31 December, and the longest is life plus 100 years, so in year *Y* each of them must have died in *Y* − 101 or earlier. If anyone's identity or death year is uncertain, leave the book out.
 - It's based on a transcription of the original book, not on a modern scholarly edition, which can carry rights of its own.
 
 Then add it to both tables above.
