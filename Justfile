@@ -9,8 +9,9 @@ prefix := env("PREFIX", env("HOME") / ".local")
 desktop := "io.github.shaneanders.Armarium.desktop"
 icon := "share/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg"
 
-# Sample books to import for manual testing (kept outside the repo).
-books := env("ARMARIUM_SAMPLE_BOOKS", "")
+# Books to import for manual testing: the public domain samples in the repo
+# (see samples/README.md), unless ARMARIUM_SAMPLE_BOOKS names another folder.
+books := env("ARMARIUM_SAMPLE_BOOKS", justfile_directory() / "samples/books")
 
 [private]
 default:
@@ -106,13 +107,7 @@ azw3 epub out:
 
 # Manual testing: fresh scratch Library, import sample books, open the app
 try books_dir=books: reset-scratch
-    #!/usr/bin/env sh
-    set -eu
-    if [ -n {{ quote(books_dir) }} ]; then
-        just import {{ quote(scratch / "library") }} {{ quote(books_dir) }}
-    else
-        echo "No sample books: pass a folder or set ARMARIUM_SAMPLE_BOOKS" >&2
-    fi
+    just import {{ quote(scratch / "library") }} {{ quote(books_dir) }}
     just scratch
 
 # Open the app on the existing scratch Library
