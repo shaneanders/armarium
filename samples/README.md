@@ -10,7 +10,7 @@ Each book's colophon and its "Uncopyright" page, both inside the EPUB, give its 
 
 ## Public domain everywhere, not only in the U.S.
 
-Standard Ebooks only checks that a work is in the public domain in the United States. For these samples we also required that every person whose work the book contains died in 1925 or earlier. That covers the authors, cover artists, and anyone else credited in the book's metadata. The longest copyright term in any country is life plus 100 years, counted to the end of a calendar year (Mexico). Under that term, work by someone who died in 1925 entered the public domain on 1 January 2026. No book is a translation, and none contains an introduction or illustrations by anyone other than its author.
+Standard Ebooks only checks that a work is in the public domain in the United States. For these samples we also required that every person whose work the book contains died in 1925 or earlier. That covers the authors, cover artists, and anyone else whose work the book's metadata credits. Standard Ebooks' own producers and transcribers are the exception: they're modern volunteers, and Standard Ebooks dedicates their work to the public domain through CC0. The longest copyright term in any country is life plus 100 years, counted to the end of a calendar year (Mexico). Under that term, work by someone who died in 1925 entered the public domain on 1 January 2026. No book is a translation, and none contains an introduction or illustrations by anyone other than its author.
 
 | File | Book | Author (died) | Cover painting (artist, died) | Text based on | Exercises |
 | --- | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ The death years were checked against Wikidata. The cover and title pages also us
 
 ## Exact files
 
-Each file was downloaded on 2026-12-03 from `https://standardebooks.org/ebooks/<author>/<title>`, where `<author>` and `<title>` are the two parts of its file name either side of the first `_`. The revision is the Standard Ebooks source revision named in the book's colophon.
+Each file was downloaded on 2026-12-03 from `https://standardebooks.org/ebooks/<author>/<title>`, where `<author>` and `<title>` are the two parts of its file name, without the `.epub`, either side of the first `_`. The revision is the Standard Ebooks source revision named in the book's colophon.
 
 | File | Revision | SHA-256 |
 | --- | --- | --- |
