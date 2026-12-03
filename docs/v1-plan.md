@@ -54,9 +54,9 @@ No crate version, toolchain or tool is used until it has been public for at leas
 ### Toolchain
 
 - Managed by `rustup` (Arch `extra`), not mise or the Arch `rust` package. `rust-toolchain.toml` is the single source of truth; run `rustup toolchain install` in the repo to fetch it.
-- Until Rust 1.100 is a week old: pinned to `nightly-2026-10-08` (1.101.0-nightly, includes stabilised `min-publish-age`; clippy, rustfmt, rust-src and rust-analyzer all available).
-- From about 2026-11-19 (1.100 released 2026-11-12): switch `channel` to `"1.100.0"` and uninstall the nightly. Never use floating `stable`/`nightly`; bump to exact versions at least a week after release.
-- Verify with `cargo -Zunstable-options config get registry.global-min-publish-age` (nightly) and the "as of 7 days ago" note when Cargo locks.
+- Pinned to an exact stable release, currently `1.100.1` (1.100 is the first stable Cargo with `min-publish-age`). Never use floating `stable`/`nightly`; bump to exact versions at least a week after release.
+- `rust-version` in `[workspace.package]` is the oldest Rust the code builds with; raise it when the code starts to need a newer one.
+- Verify the cooldown with the "as of 7 days ago" note Cargo prints when it locks.
 - Package installs (`pacman`, `rustup`) are run by the user, not by Claude.
 
 ## Scope

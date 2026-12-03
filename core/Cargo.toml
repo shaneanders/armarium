@@ -3,6 +3,7 @@ name = "armarium-core"
 description = "Library, database and Import for Armarium; no GTK widgets."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license = "GPL-3.0-or-later AND GPL-3.0-only"
 publish.workspace = true
 
