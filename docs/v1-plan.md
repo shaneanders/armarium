@@ -54,7 +54,7 @@ No crate version, toolchain or tool is used until it has been public for at leas
 ### Toolchain
 
 - Managed by `rustup` (Arch `extra`), not mise or the Arch `rust` package. `rust-toolchain.toml` is the single source of truth; run `rustup toolchain install` in the repo to fetch it.
-- Pinned to an exact stable release, currently `1.100.1` (1.100 is the first stable Cargo with `min-publish-age`). Never use floating `stable`/`nightly`; bump to exact versions at least a week after release.
+- Pinned to an exact stable release, currently `1.100.0` (1.100 is the first stable Cargo with `min-publish-age`). Never use floating `stable`/`nightly`; bump to exact versions at least a week after release.
 - `rust-version` in `[workspace.package]` is the oldest Rust the code builds with; raise it when the code starts to need a newer one.
 - Verify the cooldown with the "as of 7 days ago" note Cargo prints when it locks.
 - Package installs (`pacman`, `rustup`) are run by the user, not by Claude.

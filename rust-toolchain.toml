@@ -1,6 +1,6 @@
 # Exact stable versions only, each at least a week old.
 # See docs/v1-plan.md#toolchain.
 [toolchain]
-channel = "1.100.1"
+channel = "1.100.0"
 profile = "minimal"
 components = ["rustfmt", "clippy", "rust-src", "rust-analyzer"]
