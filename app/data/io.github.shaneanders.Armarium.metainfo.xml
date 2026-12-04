@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.shaneanders.Armarium</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+
+  <name>Armarium</name>
+  <summary>A personal library for DRM-free ebooks</summary>
+  <developer id="io.github.shaneanders">
+    <name>Shane Anderson</name>
+  </developer>
+
+  <description>
+    <p>
+      Armarium collects your EPUBs and PDFs into one managed folder, keeps their metadata and covers,
+      and lets you browse them as a cover grid or a list.
+    </p>
+    <ul>
+      <li>Import files or whole folders, skipping duplicates</li>
+      <li>Search as you type, ignoring case and accents</li>
+      <li>Mark books read and rate them</li>
+      <li>Edit metadata and replace covers, one book or several at once</li>
+      <li>Merge a PDF and an EPUB of the same book into one</li>
+      <li>Send books to a Kindle over USB, converting EPUBs to AZW3</li>
+    </ul>
+  </description>
+
+  <launchable type="desktop-id">io.github.shaneanders.Armarium.desktop</launchable>
+  <provides>
+    <binary>armarium</binary>
+  </provides>
+
+  <url type="homepage">https://github.com/shaneanders/armarium</url>
+  <url type="bugtracker">https://github.com/shaneanders/armarium/issues</url>
+  <url type="vcs-browser">https://github.com/shaneanders/armarium</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>The Library as a cover grid, with the selected book's details alongside</caption>
+      <image>https://raw.githubusercontent.com/shaneanders/armarium/main/docs/screenshots/library.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Editing a book's metadata</caption>
+      <image>https://raw.githubusercontent.com/shaneanders/armarium/main/docs/screenshots/edit-metadata.jpg</image>
+    </screenshot>
+    <screenshot>
+      <caption>Choosing a new cover</caption>
+      <image>https://raw.githubusercontent.com/shaneanders/armarium/main/docs/screenshots/replace-cover.jpg</image>
+    </screenshot>
+  </screenshots>
+
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases/>
+</component>

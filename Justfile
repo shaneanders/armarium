@@ -7,6 +7,7 @@ scratch := justfile_directory() / "target/scratch"
 # Where `just install` puts the app (binary in bin/, launcher in share/).
 prefix := env("PREFIX", env("HOME") / ".local")
 desktop := "io.github.shaneanders.Armarium.desktop"
+metainfo := "io.github.shaneanders.Armarium.metainfo.xml"
 icon := "share/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg"
 
 # Books to import for manual testing: the public domain samples in the repo
@@ -26,19 +27,20 @@ build:
 run *args:
     cargo run -p armarium -- "$@"
 
-# Build a release and install it for this user, with an app launcher entry and icon
+# Build a release and install it for this user, with an app launcher entry, icon and AppStream metainfo
 install: && refresh-icons
     cargo build --release -p armarium
     install -Dm755 target/release/armarium {{ quote(prefix / "bin/armarium") }}
     sed 's|^Exec=armarium$|Exec={{ prefix }}/bin/armarium|' app/data/{{ desktop }} \
         | install -Dm644 /dev/stdin {{ quote(prefix / "share/applications" / desktop) }}
     install -Dm644 app/data/icons/hicolor/scalable/apps/io.github.shaneanders.Armarium.svg {{ quote(prefix / icon) }}
+    install -Dm644 app/data/{{ metainfo }} {{ quote(prefix / "share/metainfo" / metainfo) }}
     @echo "Installed {{ prefix }}/bin/armarium"
 
 # Remove what `just install` added (the Library and settings are kept)
 uninstall: && refresh-icons
     rm -f {{ quote(prefix / "bin/armarium") }} {{ quote(prefix / "share/applications" / desktop) }} \
-        {{ quote(prefix / icon) }}
+        {{ quote(prefix / icon) }} {{ quote(prefix / "share/metainfo" / metainfo) }}
 
 # Tell icon theme users that the hicolor theme changed. A cache that is already
 # there is rebuilt, or GTK would keep using it and miss the change; none is
@@ -89,8 +91,12 @@ audit:
 cooldown:
     python3 -I scripts/cooldown_check.py
 
+# Validate the AppStream metainfo (offline: its screenshot URLs exist only on main)
+metainfo:
+    appstreamcli validate --no-net app/data/{{ metainfo }}
+
 # Everything CI would run, slowest last
-check: fmt-check clippy test cooldown deny audit
+check: fmt-check metainfo clippy test cooldown deny audit
 
 # Enable the repo's git hooks (once per clone)
 hooks:
