@@ -4,7 +4,7 @@ A personal desktop ebook library for DRM-free books on Linux. Built with GTK4 an
 
 Armarium collects your EPUBs and PDFs into one managed folder, keeps their metadata and covers, and lets you browse them as a cover grid or a list.
 
-![The Library as a cover grid, with the selected Book's details alongside](docs/screenshots/library.webp)
+![The Library as a cover grid, with the selected Book's details alongside](docs/screenshots/library.jpg)
 
 ## Features
 
@@ -21,7 +21,7 @@ Armarium collects your EPUBs and PDFs into one managed folder, keeps their metad
 
 | Editing metadata | Replacing a cover |
 | --- | --- |
-| ![The Edit Metadata dialog](docs/screenshots/edit-metadata.webp) | ![Choosing a new cover](docs/screenshots/replace-cover.webp) |
+| ![The Edit Metadata dialog](docs/screenshots/edit-metadata.jpg) | ![Choosing a new cover](docs/screenshots/replace-cover.jpg) |
 
 ## Library
 
@@ -45,7 +45,7 @@ just install    # installs to ~/.local, with an app launcher entry
 
 ## Development
 
-Run `just` to list every task. The main ones:
+Run `just` to list every task. `just check` also needs `cargo-deny`, `cargo-audit` and `appstreamcli` (Arch's `appstream` package). The main ones:
 
 ```sh
 just run        # development build
